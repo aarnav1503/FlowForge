@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { HttpStatus, Inject, Injectable } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable, Optional } from "@nestjs/common";
 import { Prisma, WorkflowVersionSource } from "@prisma/client";
 import {
   canonicalizeJson,
@@ -8,6 +8,7 @@ import {
   type WorkflowValidationResult,
 } from "@flowforge/workflow-schema";
 import { AppHttpException } from "../common/app-error";
+import { NodesService } from "../nodes/nodes.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CreateVersionDto,
@@ -51,10 +52,14 @@ function computeGraphHash(graph: unknown): string {
 
 @Injectable()
 export class WorkflowsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(NodesService) private readonly nodesService?: NodesService,
+  ) {}
 
   validateGraph(graph: unknown, mode: "draft" | "execute" = "draft"): WorkflowValidationResult {
-    return validateWorkflowGraph(graph, { mode });
+    const knownNodes = this.nodesService?.getKnownNodePortSpecs();
+    return validateWorkflowGraph(graph, { mode, knownNodes });
   }
 
   private assertValidGraph(graph: unknown, mode: "draft" | "execute" = "draft"): void {

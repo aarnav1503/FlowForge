@@ -6,6 +6,7 @@ import { CsrfOriginMiddleware } from "./common/csrf-origin.middleware";
 import { ApiExceptionFilter } from "./common/http-exception.filter";
 import { API_ENV_TOKEN, getApiEnv } from "./env";
 import { HealthModule } from "./health/health.module";
+import { NodesModule } from "./nodes/nodes.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { WorkflowsModule } from "./workflows/workflows.module";
@@ -31,6 +32,7 @@ class ConfigModule {}
     AuthModule,
     WorkspacesModule,
     HealthModule,
+    NodesModule,
     WorkflowsModule,
   ],
   providers: [

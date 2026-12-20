@@ -1,271 +1,96 @@
-# 04 — Node Definition & Execution Contract
+# 04 — Node Definition, Registry & Runtime Contract
 
-> Status: **Phase 0 Proposal (Pending Approval)**  
+> Status: **Phase 3 Implemented (Registry, 7 Core Node Manifests & Runtime Contracts)**  
 > Target package: `packages/node-sdk`  
 > Dual entry points: `@flowforge/node-sdk/manifest` (browser-safe) & `@flowforge/node-sdk/runtime` (server-only)
 
-Every node in FlowForge implements a single documented contract so new nodes can be added to the registry without modifying the execution engine.
+> **Phase 3 Catalogue Alignment Note:** Phase 0 originally drafted `set_data` and `log` in the initial 7 nodes. Per Phase 3 approval, the canonical 7 initial core nodes are **`manual_trigger`, `webhook_trigger`, `http_request`, `condition`, `transform`, `delay`, and `merge`**. Both `packages/node-sdk` and `packages/workflow-schema` are aligned to these exact 7 definitions (`set_data` and `log` are not registered in Phase 3).
 
-## 1. `NodeDefinition` Contract
+---
 
-### 1.1 Browser-Safe Manifest (`@flowforge/node-sdk/manifest`)
+## 1. Architecture Separation
 
-```typescript
-export type NodeCategory = "trigger" | "data" | "logic" | "network" | "flow" | "utility";
+1. **Browser-safe manifest layer (`@flowforge/node-sdk/manifest`)**
+   - Contains `NodeManifest`, `SerializableNodeManifest`, `NodeManifestRegistry`, `createCoreNodeRegistry()`, Zod-to-JSON-Schema converter, prototype-pollution guards, and all 7 core node manifests.
+   - Contains **zero** Node.js built-ins, **zero** secrets, and **zero** execution handlers.
+2. **Server-only runtime layer (`@flowforge/node-sdk/runtime`)**
+   - Contains `NodeExecutionContext`, `NodeSimulationContext`, `NodeRuntimeDefinition`, `NodeRuntimeRegistry`, `CredentialResolver`, `NodeLogger`, `NodeExecutionLimits`, `NodeExecutionMetadata`, and `NodeExecutionError`.
+   - Never imported by `apps/web` and never exposed via discovery API responses.
 
-export type SideEffectClass =
-  | "none"            // Pure transformation (e.g. set_data, condition)
-  | "internal_log"    // Writes execution logs only (e.g. log)
-  | "wait"            // Suspends execution (e.g. delay)
-  | "external_read"   // Outbound read-only call (e.g. HTTP GET/HEAD)
-  | "external_write"; // Outbound state-changing call (e.g. HTTP POST/PUT/PATCH/DELETE)
+---
 
-export interface NodePortDefinition {
-  id: string;                 // e.g. "input", "output", "true", "false"
-  label: string;
-  multiple?: boolean;         // Can accept/emit multiple edges (default true for output, true for input)
-  required?: boolean;         // Informational for UI
-}
+## 2. Node Manifest Specification
 
-export interface NodeCredentialSlot {
-  slot: string;               // e.g. "auth"
-  label: string;
-  allowedTypes: CredentialType[]; // e.g. ["bearer_token", "api_key", "basic_auth"]
-  required: boolean;
-}
+Every registered node manifest provides:
+- `type` (stable snake_case identifier) & `version` (positive integer)
+- `displayName`, `description`, `category`, `icon`, `isTrigger`
+- `inputs` / `outputs`: `NodePortDefinition[]` (`id`, `label`, `dataType`, `required?`, `multiple?`, `description?`)
+- `configSchema` (Zod `.strict()` schema — rejects unknown keys) & `defaultConfig` (validated against `configSchema`)
+- `defaultTimeoutMs`, `maxTimeoutMs`
+- `defaultRetryPolicy` (`maxAttempts`, `backoffMs`, `backoffStrategy`, `idempotentByDefault`)
+- `sideEffectClass` (`none | internal_log | wait | external_read | external_write`)
+- `simulationPolicy` (`passthrough | execute_pure | mock_required | fast_forward`)
+- `credentialSlots?` (metadata only — never raw secret values)
+- `documentation?` (`summary`, `usageNotes`, `examples`, `docsUrl`)
+- `deprecation?` (`deprecated`, `sinceVersion?`, `replacedBy?`, `reason?`)
+- `compatibility` (`minSchemaVersion`, `maxSchemaVersion?`, `minEngineVersion?`)
 
-export interface NodeManifest<TConfig = unknown> {
-  type: string;               // Stable snake_case identifier, e.g. "http_request"
-  version: number;            // Integer >= 1
-  displayName: string;
-  description: string;
-  category: NodeCategory;
-  icon: string;               // Logical icon key mapped in apps/web
-  isTrigger: boolean;
-  inputs: NodePortDefinition[];
-  outputs: NodePortDefinition[];
-  configSchema: ZodType<TConfig>;
-  credentialSlots?: NodeCredentialSlot[];
-  defaultConfig: TConfig;
-  defaultTimeoutMs: number;
-  maxTimeoutMs: number;
-  defaultRetryPolicy: {
-    maxAttempts: number;
-    backoffMs: number;
-    backoffStrategy: "fixed" | "exponential";
-  };
-  sideEffectClass: SideEffectClass | ((config: TConfig) => SideEffectClass);
-  simulationPolicy: "passthrough" | "execute_pure" | "mock_required" | "fast_forward";
-  docsUrl?: string;
-}
-```
+### Serialization Rule
+`serializeNodeManifest()` converts manifests into `SerializableNodeManifest` (replacing `configSchema` with deterministic JSON Schema `configJsonSchema`, deep-cloning defaults/docs, and stripping any function references).
 
-### 1.2 Runtime Adapter (`@flowforge/node-sdk/runtime`)
+---
 
-```typescript
-export interface NodeRuntimeDefinition<TConfig = unknown, TOutput = unknown> {
-  manifest: NodeManifest<TConfig>;
+## 3. Central Node Registry (`NodeManifestRegistry`)
 
-  /** Extra semantic validation beyond Zod configSchema (e.g. URL/SSRF static checks, expression refs). */
-  validateConfig?: (
-    config: TConfig,
-    ctx: NodeValidationContext
-  ) => ValidationIssue[];
+- **Registration:** Validates metadata, unique port IDs, trigger required-input ban, timeout bounds, `defaultConfig` validity, prototype-pollution keys, and absence of runtime handlers. Rejects duplicate `(type, version)` registrations with `DUPLICATE_NODE_REGISTRATION`.
+- **Lookup & Versioning:** `get(type, version)`, `getOrThrow(type, version)` (`NODE_TYPE_NOT_FOUND` / `NODE_VERSION_UNSUPPORTED`), `getVersions(type)`, `listByType(type)`.
+- **Deterministic Listing:** Sorted by category order (`trigger -> network -> logic -> data -> flow -> utility`), then `type` ascending, then `version` ascending. Deprecated nodes are hidden by default unless `includeDeprecated: true`.
+- **Centralized Validation:**
+  - `validateNodeConfig(type, version, config)` — rejects unknown types/versions, non-object configs, prototype-pollution keys (`__proto__`, `constructor`, `prototype`), unknown config fields (`.strict()`), and Zod constraint violations; returns normalized config with explicit defaults applied.
+  - `validateConnection(...)` — verifies both node versions exist, ports exist, and `PortDataType` values are compatible via `arePortDataTypesCompatible()`.
+- **Schema Integration:** `toKnownNodePortSpecs()` feeds `@flowforge/workflow-schema`'s `validateWorkflowGraph()` directly (single source of truth).
+- **Extensibility:** Future internal or third-party node packages register via `registry.register(manifest)` without changing the registry or execution engine.
 
-  /** Real execution handler (runs only inside apps/worker). */
-  execute: (
-    config: TConfig,
-    ctx: NodeExecutionContext
-  ) => Promise<NodeExecutionResult<TOutput>>;
+---
 
-  /** Safe simulation handler (runs without network side effects or real credentials). */
-  simulate: (
-    config: TConfig,
-    ctx: NodeSimulationContext
-  ) => Promise<NodeExecutionResult<TOutput>>;
+## 4. Seven Core Nodes (v1)
 
-  /** Optional helper to determine idempotency dynamically (e.g. HTTP method). */
-  isIdempotent?: (config: TConfig) => boolean;
-}
-```
+| # | `type` (v1) | Category | Input Ports | Output Ports | Side Effect | Simulation | Retry Default | Timeout Default |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `manual_trigger` | `trigger` | *(none)* | `output` (`trigger_payload`) | `none` | `passthrough` | `1` (idempotent) | `5s` |
+| 2 | `webhook_trigger` | `trigger` | *(none)* | `output` (`trigger_payload`) | `none` | `passthrough` | `1` (idempotent) | `5s` |
+| 3 | `http_request` | `network` | `input` (`json`) | `output` (`http_response`) | `external_write` | `mock_required` | `1` (`allowUnsafeRetry: false`) | `30s` (max `120s`) |
+| 4 | `condition` | `logic` | `input` (`json`) | `true` (`json`), `false` (`json`) | `none` | `execute_pure` | `1` (idempotent) | `5s` |
+| 5 | `transform` | `data` | `input` (`json`) | `output` (`object`) | `none` | `execute_pure` | `1` (idempotent) | `5s` |
+| 6 | `delay` | `flow` | `input` (`any`) | `output` (`any`) | `wait` | `fast_forward` | `1` (idempotent) | `5s` (`100ms..24h` wait) |
+| 7 | `merge` | `flow` | `input_a` (`any`), `input_b` (`any`) | `output` (`object`) | `none` | `execute_pure` | `1` (idempotent) | `5s` |
 
-## 2. `NodeExecutionContext` Contract
+### Key Safety Rules
+- **No `eval` / `Function` / arbitrary JS:** `condition` uses a bounded structured rule tree (max depth `4`, max `25` rules); `transform` uses declarative `{ targetKey, valueType: "literal"|"template", value }` mappings blocking prototype keys.
+- **`http_request`:** URL must be `http://`, `https://`, or a template expression (`{{...}}`); signing/auth credentials use `credentialSlots` metadata only.
+- **`delay`:** Validates `100ms <= totalMs <= 86400000ms (24h)`; runtime scheduling deferred to Phase 4.
+- **`merge`:** Default `joinPolicy: "ANY_ACTIVE"` matching `03-workflow-schema.md`; supports `"keyed" | "array" | "shallow_merge"` output modes.
+- **`webhook_trigger`:** Config holds policy/header names only; signing secrets live encrypted outside workflow definitions.
 
-```typescript
-export interface NodeExecutionContext {
-  executionId: string;
-  workflowId: string;
-  workflowVersionId: string;
-  workspaceId: string;
-  nodeId: string;
-  attempt: number;                  // 1-indexed
-  isSimulation: false;
+---
 
-  /** Trigger payload that started this run. */
-  trigger: TriggerPayload;
+## 5. Compatibility & Versioning Rules
 
-  /** Outputs of upstream nodes on active paths, keyed by nodeId. */
-  upstreamOutputs: Readonly<Record<string, unknown>>;
+- Node `(type, version)` pairs are immutable once released. Breaking changes to ports or config schema MUST introduce a new integer `version` (`2`, `3`, ...).
+- Deprecated versions set `deprecation: { deprecated: true, sinceVersion?, replacedBy?, reason? }` and remain retrievable by exact version so historical `WorkflowVersion` snapshots stay valid.
+- `compatibility.minSchemaVersion` declares the minimum canonical workflow schema version supported by the node.
 
-  /** Resolve a credential ONLY if declared in this node's credentialRefs. Never logged or exposed to templates. */
-  credentials: {
-    get: (slot: string) => Promise<DecryptedCredential | null>;
-  };
+---
 
-  /** Expression evaluator bound to this context (strictly no credentials/env access). */
-  evaluateTemplate: <T = unknown>(input: T) => T;
+## 6. Runtime Contract (Phase 4 Integration Boundary)
 
-  /** Cooperative cancellation & per-node timeout abort signal. */
-  signal: AbortSignal;
+`NodeRuntimeDefinition<TConfig, TOutput, TInput, TTrigger>` defines:
+- `manifest`
+- `validateConfig?(config)`
+- `isIdempotent?(config)`
+- `execute(config, ctx: NodeExecutionContext)`
+- `simulate(config, ctx: NodeSimulationContext)`
 
-  /** Structured logger that automatically runs secret redaction before persistence. */
-  logger: {
-    debug: (message: string, meta?: Record<string, unknown>) => void;
-    info: (message: string, meta?: Record<string, unknown>) => void;
-    warn: (message: string, meta?: Record<string, unknown>) => void;
-    error: (message: string, meta?: Record<string, unknown>) => void;
-  };
+`NodeExecutionContext` carries execution/workflow/workspace IDs, typed `trigger` and `upstreamOutputs`, scoped `credentials: CredentialResolver`, redacted `logger: NodeLogger`, `limits: NodeExecutionLimits`, `metadata: NodeExecutionMetadata` (correlation ID, retry & timeout metadata), `signal: AbortSignal`, and `isSimulation: false`.
 
-  /** Runtime resource limits enforced on the node. */
-  limits: {
-    maxResponseBytes: number;       // Default 5 MB
-    maxOutputBytes: number;         // Default 64 KB persisted
-    maxRedirects: number;           // Default 5
-    maxDelayMs: number;             // Default 24 hours
-    allowPrivateNetwork: boolean;   // Always false in standard mode
-  };
-}
-```
-
-### `NodeExecutionResult`
-
-```typescript
-export type NodeExecutionResult<TOutput = unknown> =
-  | {
-      status: "succeeded";
-      output: TOutput;
-      activeOutputHandles?: string[]; // Default: all declared outputs (Condition returns ["true"] or ["false"])
-      metadata?: Record<string, unknown>;
-    }
-  | {
-      status: "waiting";
-      resumeAfterMs: number;          // Used by Delay node to schedule BullMQ delayed job
-      resumeState?: Record<string, unknown>;
-      output?: TOutput;
-    };
-```
-
-### Standard `NodeExecutionError`
-
-Adapters throw `NodeExecutionError` with a stable, sanitized error code:
-
-```typescript
-export class NodeExecutionError extends Error {
-  constructor(
-    public readonly code: string,          // e.g. "HTTP_TIMEOUT", "SSRF_BLOCKED", "EXPRESSION_ERROR"
-    message: string,                       // Safe, user-facing, redacted message
-    public readonly options: {
-      retryable: boolean;
-      category: "config" | "network" | "timeout" | "security" | "validation" | "cancelled" | "internal";
-      details?: Record<string, unknown>;   // Redacted diagnostic metadata
-      cause?: unknown;                     // Kept server-side only, never serialized to client/AI
-    }
-  ) {
-    super(message);
-  }
-}
-```
-
-### `NodeSimulationContext`
-
-Same structure as `NodeExecutionContext`, except:
-- `isSimulation: true`
-- `credentials.get()` **always throws or returns `null`** (never decrypts production secrets in v1)
-- `httpFixtures: SimulationHttpFixture[]` provided for `http_request` simulation
-- `warnings: SimulationWarning[]` collector so nodes can emit side-effect / unmocked-call warnings
-
-## 3. Initial Node Catalogue (7 Core Nodes)
-
-| # | `type` (v1) | Category | Ports (`in` -> `out`) | Side-Effect Class | Simulation Policy | Idempotent / Retry Default | Timeout Default |
-|---|---|---|---|---|---|---|---|
-| 1 | `manual_trigger` | trigger | `[]` -> `["output"]` | `none` | `passthrough` | Yes / `maxAttempts: 1` | `5s` |
-| 2 | `webhook_trigger` | trigger | `[]` -> `["output"]` | `none` | `passthrough` | Yes / `maxAttempts: 1` | `5s` |
-| 3 | `set_data` | data | `["input"]` -> `["output"]` | `none` | `execute_pure` | Yes / `maxAttempts: 1` | `5s` |
-| 4 | `condition` | logic | `["input"]` -> `["true", "false"]` | `none` | `execute_pure` | Yes / `maxAttempts: 1` | `5s` |
-| 5 | `http_request` | network | `["input"]` -> `["output"]` | `GET/HEAD/OPTIONS`: `external_read`; others: `external_write` | `mock_required` | Read: Yes (`maxAttempts: 3`, exp backoff); Write: **No** (`maxAttempts: 1`) | `30s` (max `120s`) |
-| 6 | `delay` | flow | `["input"]` -> `["output"]` | `wait` | `fast_forward` | Yes / `maxAttempts: 1` | `5s` (schedule only; wait up to `24h`) |
-| 7 | `log` | utility | `["input"]` -> `["output"]` | `internal_log` | `execute_pure` | Yes / `maxAttempts: 1` | `5s` |
-
-### Detailed Node Specifications
-
-#### 3.1 `manual_trigger` (v1)
-- **Config:** `{ samplePayload?: Record<string, unknown> }` (optional default fixture for UI convenience).
-- **Output:** `{ triggeredAt: ISO8601, source: "manual", body: Record<string, unknown> }`.
-- **Simulation:** Uses user-supplied simulation `triggerInput`, falling back to `samplePayload` or `{}`.
-
-#### 3.2 `webhook_trigger` (v1)
-- **Config:**
-  - `expectedMethod`: `"POST" | "PUT" | "GET"` (default `"POST"`)
-  - `authMode`: `"hmac_sha256" | "header_token" | "url_secret"` (default `"hmac_sha256"`)
-  - `signatureHeader`?: string (e.g. `"x-flowforge-signature"`, default)
-  - `idempotencyHeader`?: string (default `"idempotency-key"`)
-  - `dedupWindowSeconds`: number (default `86400`, range `60..604800`)
-- **Output:** `{ receivedAt, method, path, headers (redacted of auth/cookie/secret headers), query, body }`.
-- **Note:** Signing secret itself is **NOT** stored in `node.config` — it lives encrypted on `WebhookEndpoint` / `Credential`.
-
-#### 3.3 `set_data` (v1)
-- **Config:**
-  - `mode`: `"replace" | "merge"` (default `"replace"`)
-  - `fields`: `Array<{ key: string; value: unknown }>` (dot-path keys disallowed from `__proto__`, `constructor`, `prototype`; template expressions allowed in values)
-- **Output:** Constructed JSON object (respecting `maxOutputBytes`).
-- **Simulation:** Identical pure execution (`execute_pure`).
-
-#### 3.4 `condition` (v1)
-- **Config:**
-  - `combinator`: `"and" | "or"`
-  - `rules`: recursive array of leaf rules (`{ left, operator, right? }`) or nested groups (max depth `4`, max rules `25`).
-- **Execution:** Evaluates rules strictly via safe AST evaluator (no `eval`). Returns `activeOutputHandles: ["true"]` or `["false"]` and output `{ result: boolean, matchedBranch: "true" | "false", ruleResults: [...] }`.
-- **Simulation:** Identical pure evaluation; simulation report records which branch was taken and which was skipped.
-
-#### 3.5 `http_request` (v1)
-- **Config:**
-  - `method`: `"GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD"`
-  - `url`: string (supports templates; validated to `http://` or `https://` only)
-  - `headers`: `Record<string, string>` (max 50 headers; forbidden hop-by-hop headers stripped)
-  - `queryParams`: `Record<string, string>`
-  - `bodyType`: `"none" | "json" | "text" | "form"`
-  - `body`: unknown
-  - `failOnHttpError`: boolean (default `true` for 4xx/5xx -> throws `HTTP_ERROR_STATUS`)
-  - `followRedirects`: boolean (default `true`, max `5`, each hop SSRF-revalidated)
-- **Credential slot:** Optional `auth` (`bearer_token | api_key | basic_auth`). Injected server-side immediately before request; never echoed into `output` or logs.
-- **Output:** `{ status: number, statusText: string, headers: Record<string, string> (sanitized), body: unknown (JSON parsed if JSON, else truncated text), durationMs: number, byteLength: number }`.
-- **Retry Safety:**
-  - Retryable errors (only when `maxAttempts > 1` AND idempotent or `allowUnsafeRetry: true`): `HTTP_TIMEOUT`, network reset, HTTP `429`, `502`, `503`, `504`.
-  - Non-retryable errors: `SSRF_BLOCKED`, `INVALID_URL`, `HTTP_4XX` (except `429`), `RESPONSE_TOO_LARGE`, `CANCELLED`.
-- **Simulation:** Matches request against user-provided `httpFixtures` (by `nodeId` first, then `method + url` match). If no fixture matches: emits warning `SIM_UNMOCKED_HTTP_REQUEST` and returns a synthetic `{ simulated: true, status: 200, body: null }` placeholder (or fails if user picks strict simulation mode).
-
-#### 3.6 `delay` (v1)
-- **Config:**
-  - `duration`: number (> 0)
-  - `unit`: `"ms" | "seconds" | "minutes" | "hours"`
-  - Resolved duration must satisfy `100ms <= totalMs <= 86400000ms (24h)`.
-- **Execution:** Returns `{ status: "waiting", resumeAfterMs: totalMs, output: { delayedMs, scheduledResumeAt } }`. Worker persists `WAITING` state and enqueues a BullMQ delayed job instead of sleeping in-memory.
-- **Simulation:** Fast-forwards immediately (`status: "succeeded"`), records `{ simulated: true, skippedDelayMs: totalMs }`, emits info warning.
-
-#### 3.7 `log` (v1)
-- **Config:**
-  - `level`: `"debug" | "info" | "warn" | "error"` (default `"info"`)
-  - `message`: string (template-enabled, max 1000 chars)
-  - `data`?: `Record<string, unknown>` (template-enabled)
-- **Execution:** Emits redacted structured entry to `ExecutionLog` via `ctx.logger`, outputs `{ logged: true, level, message, data }`.
-- **Simulation:** Executes purely into the simulation report log buffer (does not pollute live `ExecutionLog`).
-
-## 4. Extensibility Rules (Adding Node #8+ Later)
-
-Adding a new node requires only:
-1. Defining its `NodeManifest` in `packages/node-sdk/src/manifests/<name>.ts`.
-2. Implementing its `NodeRuntimeDefinition` (`execute` + `simulate`) in `packages/node-sdk/src/runtime/<name>.ts`.
-3. Registering it in the Node Registry (versioned by `(type, version)`).
-4. Adding unit tests covering valid/invalid configs, execution, simulation, and redaction.
-
-No modifications to the DAG engine, queue consumer, or API validation controllers are required.
+`NodeRuntimeRegistry` stores server-side handlers separately and exposes only `getManifestRegistry()` for safe metadata consumption.

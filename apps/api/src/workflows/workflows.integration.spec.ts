@@ -28,11 +28,11 @@ const validExecutableGraph = {
       config: { combinator: "and", rules: [] },
     },
     {
-      id: "log_1",
-      type: "log",
+      id: "transform_1",
+      type: "transform",
       version: 1,
       position: { x: 600, y: 100 },
-      config: { level: "info", message: "hello" },
+      config: { mode: "replace", mappings: [] },
     },
   ],
   edges: [
@@ -47,7 +47,7 @@ const validExecutableGraph = {
       id: "edge_2",
       source: "check_1",
       sourceHandle: "true",
-      target: "log_1",
+      target: "transform_1",
       targetHandle: "input",
     },
   ],
@@ -57,8 +57,8 @@ const cyclicGraph = {
   schemaVersion: "1.0",
   nodes: [
     { id: "trigger_1", type: "manual_trigger", version: 1, position: { x: 0, y: 0 }, config: {} },
-    { id: "step_a", type: "set_data", version: 1, position: { x: 100, y: 0 }, config: {} },
-    { id: "step_b", type: "log", version: 1, position: { x: 200, y: 0 }, config: {} },
+    { id: "step_a", type: "transform", version: 1, position: { x: 100, y: 0 }, config: {} },
+    { id: "step_b", type: "delay", version: 1, position: { x: 200, y: 0 }, config: {} },
   ],
   edges: [
     { id: "e_0", source: "trigger_1", sourceHandle: "output", target: "step_a", targetHandle: "input" },
@@ -437,7 +437,7 @@ describe("Phase 2 Auth, Workspace Isolation, Workflow CRUD & Versions (Integrati
       ...validExecutableGraph,
       nodes: [
         ...validExecutableGraph.nodes,
-        { id: "extra_log", type: "log", version: 1, position: { x: 850, y: 150 }, config: {} },
+        { id: "extra_delay", type: "delay", version: 1, position: { x: 850, y: 150 }, config: {} },
       ],
     };
     const editRes = await request(app.getHttpServer())

@@ -1,7 +1,7 @@
 /**
- * Canonical Phase 0 node port & type catalog used for structural graph validation.
- * NOTE: This is static metadata only (NOT a runtime node registry or executor).
- * Phase 4 will supply its runtime NodeRegistry metadata via `options.knownNodes`.
+ * Canonical Phase 3 core node port & type catalog used as the default fallback
+ * for structural graph validation. When running inside the API/Worker, the
+ * central NodeRegistry supplies these specs via `options.knownNodes`.
  */
 export interface KnownNodePortSpec {
   readonly type: string;
@@ -27,7 +27,7 @@ export const CORE_NODE_SPECS_V1: readonly KnownNodePortSpec[] = [
     outputs: ["output"],
   },
   {
-    type: "set_data",
+    type: "http_request",
     version: 1,
     isTrigger: false,
     inputs: ["input"],
@@ -41,7 +41,7 @@ export const CORE_NODE_SPECS_V1: readonly KnownNodePortSpec[] = [
     outputs: ["true", "false"],
   },
   {
-    type: "http_request",
+    type: "transform",
     version: 1,
     isTrigger: false,
     inputs: ["input"],
@@ -55,10 +55,10 @@ export const CORE_NODE_SPECS_V1: readonly KnownNodePortSpec[] = [
     outputs: ["output"],
   },
   {
-    type: "log",
+    type: "merge",
     version: 1,
     isTrigger: false,
-    inputs: ["input"],
+    inputs: ["input_a", "input_b"],
     outputs: ["output"],
   },
 ] as const;

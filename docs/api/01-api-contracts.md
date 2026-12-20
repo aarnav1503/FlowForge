@@ -86,11 +86,13 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | POST | `/auth/logout` | User | Revoke refresh session & clear cookies |
 | [PLAN] | GET | `/auth/me` | User | Current user profile & workspaces |
 
-### 2.2 Node Registry Catalog
+### 2.2 Node Registry Catalog *(Implemented in Phase 3)*
 | Tag | Method | Path | Auth | Purpose |
 |---|---|---|---|---|
-| [ADDED] | GET | `/nodes` | User | List all registered node manifests (for canvas palette & config UI) |
-| [ADDED] | GET | `/nodes/:type/:version` | User | Detailed manifest & JSON schema representation for one node |
+| [ADDED] | GET | `/nodes` | User | List browser-safe `SerializableNodeManifest` items (`?category=<cat>&includeDeprecated=<bool>`) -> `{ items, total }` |
+| [ADDED] | GET | `/nodes/:type` | User | Supported versions and manifests for a node type -> `{ type, versions, latestVersion, manifests }` |
+| [ADDED] | GET | `/nodes/:type/:version` | User | Exact browser-safe `SerializableNodeManifest` for `(type, version)` (`404 NODE_TYPE_NOT_FOUND` / `NODE_VERSION_UNSUPPORTED`) |
+| [ADDED] | POST | `/nodes/validate` | User | Validate `{ type, version, config, connection? }` against central `NodeRegistry` -> `{ valid, type, version, normalizedConfig?, errors, warnings, connectionValid? }` |
 
 ### 2.3 Workflows & Versions
 | Tag | Method | Path | Auth | Purpose |

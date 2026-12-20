@@ -25,11 +25,11 @@ const validLinearGraph = {
       config: { combinator: "and", rules: [] },
     },
     {
-      id: "log_true",
-      type: "log",
+      id: "transform_1",
+      type: "transform",
       version: 1,
       position: { x: 600, y: 100 },
-      config: { level: "info", message: "matched" },
+      config: { mode: "replace", mappings: [] },
     },
   ],
   edges: [
@@ -44,7 +44,7 @@ const validLinearGraph = {
       id: "e_2",
       source: "check_1",
       sourceHandle: "true",
-      target: "log_true",
+      target: "transform_1",
       targetHandle: "input",
     },
   ],
@@ -127,7 +127,7 @@ describe("@flowforge/workflow-schema", () => {
     const selfLoop = validateWorkflowGraph({
       schemaVersion: "1.0",
       nodes: [
-        { id: "step_a", type: "set_data", version: 1, position: { x: 0, y: 0 }, config: {} },
+        { id: "step_a", type: "transform", version: 1, position: { x: 0, y: 0 }, config: {} },
       ],
       edges: [
         { id: "e_self", source: "step_a", sourceHandle: "output", target: "step_a", targetHandle: "input" },
@@ -140,8 +140,8 @@ describe("@flowforge/workflow-schema", () => {
       schemaVersion: "1.0",
       nodes: [
         { id: "trigger_1", type: "manual_trigger", version: 1, position: { x: 0, y: 0 }, config: {} },
-        { id: "step_a", type: "set_data", version: 1, position: { x: 100, y: 0 }, config: {} },
-        { id: "step_b", type: "log", version: 1, position: { x: 200, y: 0 }, config: {} },
+        { id: "step_a", type: "transform", version: 1, position: { x: 100, y: 0 }, config: {} },
+        { id: "step_b", type: "delay", version: 1, position: { x: 200, y: 0 }, config: {} },
       ],
       edges: [
         { id: "e_0", source: "trigger_1", sourceHandle: "output", target: "step_a", targetHandle: "input" },
@@ -156,7 +156,7 @@ describe("@flowforge/workflow-schema", () => {
   it("enforces max node limits", () => {
     const nodes = Array.from({ length: 101 }, (_, i) => ({
       id: `node_${i}`,
-      type: "set_data",
+      type: "transform",
       version: 1,
       position: { x: i * 10, y: 0 },
       config: {},
@@ -171,7 +171,7 @@ describe("@flowforge/workflow-schema", () => {
       ...validLinearGraph,
       nodes: [
         ...validLinearGraph.nodes,
-        { id: "orphan_1", type: "log", version: 1, position: { x: 900, y: 400 }, config: {} },
+        { id: "orphan_1", type: "delay", version: 1, position: { x: 900, y: 400 }, config: {} },
       ],
     });
     expect(result.valid).toBe(true);
