@@ -1,0 +1,13 @@
+// FlowForge — Prisma Schema (Phase 1 Foundation)
+// Only datasource and client generator are configured in Phase 1.
+// Domain models (User, Workspace, Workflow, etc.) are intentionally deferred
+// to their approved implementation phases (Phase 2+).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
