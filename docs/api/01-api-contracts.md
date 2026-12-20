@@ -1,9 +1,9 @@
 # 01 — API Contracts & Conventions (`/api/v1`)
 
-> Status: **Phase 0 Proposal (Pending Approval)**  
-> Base path: `/api/v1`  
+> Status: **Phase 2 Updated (Auth, Workspaces, Workflows & Immutable Versions implemented)**  
+> Base path: `/api/v1` (canonical local port: **`3001`**, configurable via `API_PORT`)  
 > Format: `application/json` (UTF-8)  
-> Documentation target: OpenAPI 3.1 / Swagger generated from shared Zod schemas (Phase 1+)
+> Documentation: OpenAPI / Swagger available in non-production at `GET /api/docs`
 
 ## 1. Global Conventions
 
@@ -103,7 +103,7 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | POST | `/workflows/:id/duplicate` | User | Clone workflow as new draft (strips webhook tokens/secrets) |
 | [ADDED] | POST | `/workflows/:id/activate` | User | Validate `draftGraph` (or `versionId`), publish as `activeVersionId`, sync webhook endpoints |
 | [ADDED] | POST | `/workflows/:id/pause` | User | Pause workflow (`status = PAUSED`; webhooks reject with `503`/`409`) |
-| [PLAN] | POST | `/workflows/:id/validate` | User | Validate supplied graph or current draft (`mode: "draft" | "execute"`) |
+| [PLAN] | POST | `/workflows/validate` | User | Validate supplied workflow graph (`{ graph, mode?: "draft" | "execute" }`) without persisting changes |
 | [PLAN] | GET | `/workflows/:id/versions` | User | List immutable versions (newest first) |
 | [PLAN] | POST | `/workflows/:id/versions` | User | Snapshot current draft into immutable `WorkflowVersion` (`label?`, `changeDescription?`) |
 | [ADDED] | GET | `/workflows/:id/versions/compare` | User | Semantic diff (`?from=<uuid>&to=<uuid>&includeLayout=false`) |

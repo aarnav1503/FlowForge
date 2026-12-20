@@ -1,9 +1,15 @@
 import { Global, MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
+import { APP_FILTER } from "@nestjs/core";
+import { AuthModule } from "./auth/auth.module";
 import { CorrelationIdMiddleware } from "./common/correlation-id.middleware";
+import { CsrfOriginMiddleware } from "./common/csrf-origin.middleware";
+import { ApiExceptionFilter } from "./common/http-exception.filter";
 import { API_ENV_TOKEN, getApiEnv } from "./env";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { WorkflowsModule } from "./workflows/workflows.module";
+import { WorkspacesModule } from "./workspaces/workspaces.module";
 
 @Global()
 @Module({
@@ -18,10 +24,24 @@ import { RedisModule } from "./redis/redis.module";
 class ConfigModule {}
 
 @Module({
-  imports: [ConfigModule, PrismaModule, RedisModule, HealthModule],
+  imports: [
+    ConfigModule,
+    PrismaModule,
+    RedisModule,
+    AuthModule,
+    WorkspacesModule,
+    HealthModule,
+    WorkflowsModule,
+  ],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: ApiExceptionFilter,
+    },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware).forRoutes("*");
+    consumer.apply(CorrelationIdMiddleware, CsrfOriginMiddleware).forRoutes("*");
   }
 }

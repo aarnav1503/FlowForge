@@ -1,7 +1,6 @@
-// FlowForge — Prisma Schema (Phase 1 Foundation)
-// Only datasource and client generator are configured in Phase 1.
-// Domain models (User, Workspace, Workflow, etc.) are intentionally deferred
-// to their approved implementation phases (Phase 2+).
+// FlowForge — Prisma Schema (Phase 2: Identity, Workspaces, Workflows & Immutable Versions)
+// Models for Credentials, Webhooks, Executions, Logs, Simulations, and AI Proposals
+// are intentionally deferred to their approved implementation phases.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,4 +9,146 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum WorkflowVersionSource {
+  MANUAL_SAVE
+  AUTO_SNAPSHOT_ON_EXECUTE
+  RESTORE
+  AI_REPAIR
+  AI_GENERATED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(320)
+  passwordHash String    @map("password_hash")
+  displayName  String    @map("display_name") @db.VarChar(120)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  refreshSessions  RefreshSession[]
+  workspaceMembers WorkspaceMember[]
+  createdWorkflows Workflow[]        @relation("WorkflowCreatedBy")
+  createdVersions  WorkflowVersion[] @relation("WorkflowVersionCreatedBy")
+
+  @@map("users")
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  familyId  String    @map("family_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model Workspace {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String   @db.VarChar(120)
+  slug       String   @unique @db.VarChar(120)
+  isPersonal Boolean  @default(true) @map("is_personal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  members   WorkspaceMember[]
+  workflows Workflow[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole @default(OWNER)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model Workflow {
+  id                  String         @id @default(uuid()) @db.Uuid
+  workspaceId         String         @map("workspace_id") @db.Uuid
+  createdById         String?        @map("created_by_id") @db.Uuid
+  name                String         @db.VarChar(160)
+  description         String?        @db.Text
+  status              WorkflowStatus @default(DRAFT)
+  schemaVersion       String         @default("1.0") @map("schema_version") @db.VarChar(16)
+  draftGraph          Json           @map("draft_graph") @db.JsonB
+  draftRevision       Int            @default(1) @map("draft_revision")
+  activeVersionId     String?        @unique @map("active_version_id") @db.Uuid
+  latestVersionNumber Int            @default(0) @map("latest_version_number")
+  deletedAt           DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  createdBy     User?             @relation("WorkflowCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  activeVersion WorkflowVersion?  @relation("WorkflowActiveVersion", fields: [activeVersionId, id], references: [id, workflowId], onDelete: Restrict)
+  versions      WorkflowVersion[] @relation("WorkflowVersions")
+
+  @@unique([activeVersionId, id])
+  @@index([workspaceId, deletedAt, updatedAt(sort: Desc)])
+  @@index([workspaceId, status])
+  @@map("workflows")
+}
+
+model WorkflowVersion {
+  id                    String                @id @default(uuid()) @db.Uuid
+  workflowId            String                @map("workflow_id") @db.Uuid
+  versionNumber         Int                   @map("version_number")
+  label                 String?               @db.VarChar(120)
+  changeDescription     String?               @map("change_description") @db.Text
+  source                WorkflowVersionSource
+  restoredFromVersionId String?               @map("restored_from_version_id") @db.Uuid
+  snapshotName          String                @map("snapshot_name") @db.VarChar(160)
+  graphJson             Json                  @map("graph_json") @db.JsonB
+  graphHash             String                @map("graph_hash") @db.Char(64)
+  schemaVersion         String                @map("schema_version") @db.VarChar(16)
+  createdById           String?               @map("created_by_id") @db.Uuid
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  workflow            Workflow          @relation("WorkflowVersions", fields: [workflowId], references: [id], onDelete: Restrict)
+  activeForWorkflow   Workflow?         @relation("WorkflowActiveVersion")
+  createdBy           User?             @relation("WorkflowVersionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  restoredFromVersion WorkflowVersion?  @relation("WorkflowVersionRestore", fields: [restoredFromVersionId], references: [id], onDelete: SetNull)
+  restoredVersions    WorkflowVersion[] @relation("WorkflowVersionRestore")
+
+  @@unique([id, workflowId])
+  @@unique([workflowId, versionNumber])
+  @@index([workflowId, createdAt(sort: Desc)])
+  @@map("workflow_versions")
 }
