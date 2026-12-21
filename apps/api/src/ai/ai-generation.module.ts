@@ -15,6 +15,6 @@ import { createConfiguredAiProvider } from "./ai-providers";
     },
     AiGenerationService,
   ],
-  exports: [AiGenerationService],
+  exports: [AiGenerationService, AI_WORKFLOW_PROVIDER],
 })
 export class AiGenerationModule {}

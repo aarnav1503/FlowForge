@@ -6,4 +6,5 @@ export * from "./events.js";
 export * from "./execution-state.js";
 export * from "./expressions.js";
 export * from "./redaction.js";
+export * from "./self-healing.js";
 export * from "./simulation.js";

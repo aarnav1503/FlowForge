@@ -175,6 +175,7 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | Tag | Method | Path | Auth | Purpose |
 |---|---|---|---|---|
 | [ADDED] | POST | `/ai/workflows/generate` | User (`EDITOR+`) | Generate & validate a non-persisted draft `AiWorkflowProposalDto` (`503 AI_NOT_CONFIGURED` if disabled; `422 AI_INVALID_PROPOSAL` on invalid/unsafe output; never saves or executes) |
+| [ADDED] | POST | `/ai/executions/:executionId/diagnose` | User (`EDITOR+`) | Diagnose a `FAILED`/`CANCELLED` execution against its immutable `WorkflowVersion` -> `SelfHealingResponseDto` (`REPAIR_PROPOSED` / `NO_WORKFLOW_REPAIR_RECOMMENDED` / `INSUFFICIENT_EVIDENCE`; stateless, never applies/executes) |
 
 > **Webhook URL note:** If `authMode = "url_secret"`, the secret is passed as `?token=<secret>` or `/webhooks/:pathToken` so `workflowId`/`triggerId` alone can never invoke a workflow. Exact route alias to be finalized in Phase 5.
 
