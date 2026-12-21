@@ -1,17 +1,23 @@
-import { Worker } from "bullmq";
+import { PrismaClient } from "@prisma/client";
+import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
-import { QUEUE_NAMES } from "@flowforge/shared";
+import {
+  executionCancelFlagKey,
+  QUEUE_NAMES,
+  type ExecutionJobPayload,
+  type ExecutionResumeJobPayload,
+} from "@flowforge/shared";
 import { getWorkerEnv } from "./env.js";
+import { DagExecutionEngine } from "./execution-engine.js";
 import { createWorkerHealthServer } from "./health.js";
 
 /**
- * FlowForge Worker — Phase 1 shell.
- * Verifies environment, Redis connectivity, BullMQ worker initialization,
- * lightweight health HTTP endpoint, and graceful shutdown.
- * Actual node execution logic is intentionally deferred to Phase 4.
+ * FlowForge Worker — Phase 4 BullMQ DAG execution runtime.
+ * Processes `workflow-execution` and delayed `workflow-resume` jobs.
  */
 async function start(): Promise<void> {
   const env = getWorkerEnv();
+  const prisma = env.DATABASE_URL ? new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } }) : new PrismaClient();
 
   const redisOptions = {
     maxRetriesPerRequest: null,
@@ -33,7 +39,33 @@ async function start(): Promise<void> {
     console.warn(`[worker:${env.WORKER_ID}] Redis connection error: ${err.message}`);
   });
 
-  let queueWorker: Worker | undefined;
+  const resumeQueue = new Queue<ExecutionResumeJobPayload>(QUEUE_NAMES.workflowResume, {
+    connection,
+    prefix: env.WORKER_QUEUE_PREFIX,
+  });
+
+  const engine = new DagExecutionEngine({
+    prisma,
+    workerId: env.WORKER_ID,
+    maxNodeConcurrency: env.WORKER_MAX_NODE_CONCURRENCY,
+    isCancelFlagSet: async (executionId) => {
+      if (connection.status !== "ready") return false;
+      const val = await connection.get(executionCancelFlagKey(executionId));
+      return val === "1";
+    },
+    scheduleResume: async (payload, delayMs) => {
+      const job = await resumeQueue.add("resume", payload, {
+        delay: delayMs,
+        jobId: `resume-${payload.executionId}-${payload.resumeNodeId}-${payload.resumeAttempt}`,
+        removeOnComplete: 100,
+        removeOnFail: 200,
+      });
+      return job.id;
+    },
+  });
+
+  let executionWorker: Worker<ExecutionJobPayload> | undefined;
+  let resumeWorker: Worker<ExecutionResumeJobPayload> | undefined;
   let workerInitialized = false;
 
   const initBullMQ = async (): Promise<boolean> => {
@@ -53,12 +85,10 @@ async function start(): Promise<void> {
       if (pong !== "PONG") return false;
 
       if (!workerInitialized) {
-        queueWorker = new Worker(
+        executionWorker = new Worker<ExecutionJobPayload>(
           QUEUE_NAMES.workflowExecution,
           async (job) => {
-            throw new Error(
-              `Execution engine not implemented in Phase 1 (received job ${job.id ?? "unknown"})`,
-            );
+            await engine.execute(job.data);
           },
           {
             connection,
@@ -66,12 +96,31 @@ async function start(): Promise<void> {
             concurrency: env.WORKER_CONCURRENCY,
           },
         );
-        queueWorker.on("error", (err) => {
-          console.warn(`[worker:${env.WORKER_ID}] BullMQ error: ${err.message}`);
+        executionWorker.on("error", (err) => {
+          console.warn(`[worker:${env.WORKER_ID}] Execution worker error: ${err.message}`);
         });
+
+        resumeWorker = new Worker<ExecutionResumeJobPayload>(
+          QUEUE_NAMES.workflowResume,
+          async (job) => {
+            await engine.execute(job.data, {
+              resumeNodeId: job.data.resumeNodeId,
+              resumeAttempt: job.data.resumeAttempt,
+            });
+          },
+          {
+            connection,
+            prefix: env.WORKER_QUEUE_PREFIX,
+            concurrency: env.WORKER_CONCURRENCY,
+          },
+        );
+        resumeWorker.on("error", (err) => {
+          console.warn(`[worker:${env.WORKER_ID}] Resume worker error: ${err.message}`);
+        });
+
         workerInitialized = true;
         console.log(
-          `[worker:${env.WORKER_ID}] BullMQ worker registered on queue "${QUEUE_NAMES.workflowExecution}" (concurrency=${env.WORKER_CONCURRENCY})`,
+          `[worker:${env.WORKER_ID}] BullMQ workers listening on "${QUEUE_NAMES.workflowExecution}" & "${QUEUE_NAMES.workflowResume}" (concurrency=${env.WORKER_CONCURRENCY})`,
         );
       }
       return true;
@@ -96,15 +145,15 @@ async function start(): Promise<void> {
     `[worker:${env.WORKER_ID}] Health server listening on http://0.0.0.0:${env.WORKER_HEALTH_PORT}/health/live`,
   );
 
-  // Attempt initial Redis connection (non-fatal if Redis starts shortly after worker).
   await initBullMQ();
 
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker:${env.WORKER_ID}] Received ${signal}, shutting down gracefully...`);
     await new Promise<void>((resolve) => healthServer.close(() => resolve()));
-    if (queueWorker) {
-      await queueWorker.close();
-    }
+    if (executionWorker) await executionWorker.close();
+    if (resumeWorker) await resumeWorker.close();
+    await resumeQueue.close();
+    await prisma.$disconnect();
     if (connection.status !== "end") {
       try {
         await connection.quit();

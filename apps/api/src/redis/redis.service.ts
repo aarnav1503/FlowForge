@@ -30,6 +30,17 @@ export class RedisService implements OnModuleDestroy {
     });
   }
 
+  getClient(): Redis {
+    return this.client;
+  }
+
+  async setCancelFlag(key: string, ttlSeconds = 3600): Promise<void> {
+    if (this.client.status === "wait") {
+      await this.client.connect();
+    }
+    await this.client.set(key, "1", "EX", ttlSeconds);
+  }
+
   async checkHealth(): Promise<{ status: "up" | "down"; error?: string }> {
     try {
       if (this.client.status === "wait") {

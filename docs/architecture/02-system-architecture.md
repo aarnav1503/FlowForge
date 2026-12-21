@@ -107,23 +107,23 @@ VisualFlow/
 
 ## 4. Core End-to-End Flows
 
-### 4.1 Execution Lifecycle State Machine
+### 4.1 Execution Lifecycle State Machine *(Phase 4 Implemented)*
+
+> **Phase 4 Enum Alignment:** Execution states are **`QUEUED`, `RUNNING`, `WAITING`, `COMPLETED`, `FAILED`, `CANCELLED`** (replacing draft `SUCCEEDED`/`VALIDATING`/`CANCEL_REQUESTED`; cancellation requests are tracked via `cancel_requested_at` + Redis cancel flag). Node states are **`PENDING`, `RUNNING`, `WAITING`, `COMPLETED`, `FAILED`, `SKIPPED`, `CANCELLED`**.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> QUEUED: Validated & enqueued
-    QUEUED --> VALIDATING: Worker claims job
+    [*] --> QUEUED: Auto-snapshot & enqueued
+    QUEUED --> RUNNING: Worker claims job
     QUEUED --> CANCELLED: Cancelled before claim
-    VALIDATING --> RUNNING: Snapshot & graph valid
-    VALIDATING --> FAILED: Integrity / policy failure
-    RUNNING --> WAITING: Delay node scheduled
-    WAITING --> RUNNING: Delay job resumed
+    QUEUED --> FAILED: Enqueue/validation failure
+    RUNNING --> WAITING: Delay node scheduled (BullMQ)
+    WAITING --> RUNNING: Delayed resume job
     WAITING --> CANCELLED: Cancelled while waiting
-    RUNNING --> CANCEL_REQUESTED: Cancel requested mid-run
-    CANCEL_REQUESTED --> CANCELLED: Active node aborted / stopped
-    RUNNING --> SUCCEEDED: All reachable nodes finished (no fatal failure)
+    RUNNING --> COMPLETED: All reachable nodes finished
     RUNNING --> FAILED: Node error (retries exhausted)
-    SUCCEEDED --> [*]
+    RUNNING --> CANCELLED: Cooperative cancel flag observed
+    COMPLETED --> [*]
     FAILED --> [*]
     CANCELLED --> [*]
 ```

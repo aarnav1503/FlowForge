@@ -8,9 +8,18 @@ import { baseNodeEnvSchema, parseEnv, redisEnvSchema } from "@flowforge/shared";
 dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
 
 export const workerEnvSchema = baseNodeEnvSchema.merge(redisEnvSchema).extend({
+  DATABASE_URL: z
+    .string()
+    .url()
+    .refine(
+      (url) => url.startsWith("postgres://") || url.startsWith("postgresql://"),
+      "DATABASE_URL must use postgres:// or postgresql:// scheme",
+    )
+    .optional(),
   WORKER_ID: z.string().min(1).default("worker-local-1"),
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3002),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
+  WORKER_MAX_NODE_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
   WORKER_QUEUE_PREFIX: z.string().min(1).default("flowforge"),
 });
 

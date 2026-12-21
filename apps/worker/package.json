@@ -13,6 +13,7 @@
     "@flowforge/node-sdk": "workspace:*",
     "@flowforge/shared": "workspace:*",
     "@flowforge/workflow-schema": "workspace:*",
+    "@prisma/client": "6.19.3",
     "bullmq": "^5.43.0",
     "dotenv": "^16.4.7",
     "ioredis": "^5.6.0",

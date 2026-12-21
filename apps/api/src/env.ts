@@ -21,6 +21,7 @@ export const apiEnvSchema = baseNodeEnvSchema
     API_HOST: z.string().min(1).default("0.0.0.0"),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     API_CORS_ORIGINS: z.string().default("http://localhost:5173"),
+    WORKER_QUEUE_PREFIX: z.string().min(1).default("flowforge"),
     JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET must be at least 32 characters").optional(),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),

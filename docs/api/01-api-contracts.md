@@ -118,12 +118,13 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [PLAN] | POST | `/workflows/:id/simulate` | User | Run isolated simulation (`triggerInput`, `httpFixtures`, optional `versionId`, `strictMocking?`) |
 | [ADDED] | GET | `/workflows/:id/simulations` | User | List simulation runs for workflow |
 | [ADDED] | GET | `/simulations/:simulationId` | User | Get full simulation report |
-| [PLAN] | POST | `/workflows/:id/execute` | User | Validate & enqueue live execution (`triggerInput?`, `versionId?`, `idempotencyKey?`) -> `202 Accepted` |
-| [ADDED] | GET | `/workflows/:id/executions` | User | List executions for workflow (filter by `status`, `triggerType`, date range) |
-| [ADDED] | GET | `/executions` | User | List workspace executions (dashboard view) |
-| [PLAN] | GET | `/executions/:id` | User | Execution details + all `NodeExecution` rows |
-| [PLAN] | GET | `/executions/:id/logs` | User | Structured logs (`?afterSeq=<n>&level=<lvl>&nodeId=<id>&limit=<n>`) |
-| [ADDED] | POST | `/executions/:id/cancel` | User | Request cancellation (`202 Accepted` or `200` if cancelled synchronously) |
+| [PLAN] | POST | `/workflows/:id/execute` | User | Atomically auto-snapshot (`AUTO_SNAPSHOT_ON_EXECUTE`) & enqueue live execution (`triggerInput?`, `triggerType?`, `idempotencyKey?`) -> `202 Accepted` |
+| [ADDED] | GET | `/workflows/:id/executions` | User | List executions for workflow (filter by `status`, `triggerType`, cursor paginated) |
+| [ADDED] | GET | `/executions` | User | List workspace executions (filter by `workflowId`, `status`, `triggerType`, cursor paginated) |
+| [PLAN] | GET | `/executions/:id` | User | Execution details + ordered `nodeExecutions` |
+| [ADDED] | GET | `/executions/:id/nodes/:nodeId` | User | All attempts for a single node inside an execution |
+| [PLAN] | GET | `/executions/:id/logs` | User | Structured redacted logs (`?afterSeq=<n>&level=<lvl>&nodeId=<id>&limit=<n>`) |
+| [ADDED] | POST | `/executions/:id/cancel` | User | Cancel queued/waiting execution (`CANCELLED`) or request cooperative abort on running execution (`409` on terminal) |
 
 ### 2.5 Credentials Vault
 | Tag | Method | Path | Auth | Purpose |

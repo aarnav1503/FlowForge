@@ -85,6 +85,8 @@ export interface NodeExecutionContext<
   isSimulation: false;
   trigger: TTrigger;
   upstreamOutputs: TInput;
+  /** All completed ancestor node outputs on active paths (used for multi-hop template refs). */
+  ancestorOutputs?: Readonly<Record<string, unknown>>;
   credentials: CredentialResolver;
   logger: NodeLogger;
   limits: NodeExecutionLimits;
@@ -201,3 +203,7 @@ export class NodeRuntimeRegistry {
     return this.manifestRegistry;
   }
 }
+
+export * from "./runtime-impl/ssrf-guard.js";
+export * from "./runtime-impl/condition-evaluator.js";
+export * from "./runtime-impl/core-runtime.js";

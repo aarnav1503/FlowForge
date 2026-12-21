@@ -5,6 +5,7 @@ import { CorrelationIdMiddleware } from "./common/correlation-id.middleware";
 import { CsrfOriginMiddleware } from "./common/csrf-origin.middleware";
 import { ApiExceptionFilter } from "./common/http-exception.filter";
 import { API_ENV_TOKEN, getApiEnv } from "./env";
+import { ExecutionsModule } from "./executions/executions.module";
 import { HealthModule } from "./health/health.module";
 import { NodesModule } from "./nodes/nodes.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -34,6 +35,7 @@ class ConfigModule {}
     HealthModule,
     NodesModule,
     WorkflowsModule,
+    ExecutionsModule,
   ],
   providers: [
     {
