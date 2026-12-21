@@ -144,12 +144,20 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | POST | `/ai/proposals/:proposalId/approve` | User | Re-validate & apply (creates new workflow for generation, or new `WorkflowVersion` for repair) |
 | [ADDED] | POST | `/ai/proposals/:proposalId/reject` | User | Mark proposal `REJECTED` (optional reason) |
 
-### 2.7 Webhooks
+### 2.7 Triggers & Webhooks *(Implemented in Phase 5)*
 | Tag | Method | Path | Auth | Purpose |
 |---|---|---|---|---|
-| [ADDED] | GET | `/workflows/:id/webhooks` | User | List configured webhook endpoints (URLs & auth mode; never secrets) |
-| [ADDED] | POST | `/workflows/:id/webhooks/:triggerNodeId/rotate-secret` | User | Rotate path token or signing secret (returns new secret **once**) |
-| [PLAN] | POST / PUT / GET | `/webhooks/:workflowId/:triggerId` | Webhook auth (`HMAC_SHA256` / `HEADER_TOKEN` / `URL_SECRET`) | Public webhook ingestion; returns `202 Accepted` with `{ executionId, deduplicated }` |
+| [ADDED] | POST | `/workflows/:workflowId/triggers/webhook` | User (`EDITOR+`) | Create encrypted webhook trigger (returns `webhookSecret` **once** + `webhookUrl`) |
+| [ADDED] | POST | `/workflows/:workflowId/triggers/schedule` | User (`EDITOR+`) | Create 5-field cron schedule trigger with explicit IANA timezone |
+| [ADDED] | GET | `/workflows/:workflowId/triggers` | User (`VIEWER+`) | List workflow triggers (safe metadata only) |
+| [ADDED] | GET | `/triggers/:id` | User (`VIEWER+`) | Retrieve trigger metadata |
+| [ADDED] | PATCH | `/triggers/:id` | User (`EDITOR+`) | Update trigger config (recomputes `nextRunAt` on schedules) |
+| [ADDED] | POST | `/triggers/:id/enable` | User (`EDITOR+`) | Enable trigger after re-validating workflow version |
+| [ADDED] | POST | `/triggers/:id/disable` | User (`EDITOR+`) | Disable trigger immediately |
+| [ADDED] | POST | `/triggers/:id/rotate-secret` | User (`EDITOR+`) | Rotate webhook secret (returns new `webhookSecret` **once**) |
+| [ADDED] | DELETE | `/triggers/:id` | User (`EDITOR+`) | Soft-delete trigger preserving history |
+| [ADDED] | GET | `/triggers/:id/deliveries` | User (`VIEWER+`) | Paginated redacted webhook delivery audit records |
+| [PLAN] | POST / PUT | `/webhooks/:pathToken` | HMAC-SHA256 / Header token | Public webhook ingestion -> `202 Accepted` (`200 deduplicated: true` on duplicate delivery ID) |
 
 > **Webhook URL note:** If `authMode = "url_secret"`, the secret is passed as `?token=<secret>` or `/webhooks/:pathToken` so `workflowId`/`triggerId` alone can never invoke a workflow. Exact route alias to be finalized in Phase 5.
 

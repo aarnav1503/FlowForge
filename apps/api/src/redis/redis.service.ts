@@ -41,6 +41,40 @@ export class RedisService implements OnModuleDestroy {
     await this.client.set(key, "1", "EX", ttlSeconds);
   }
 
+  /**
+   * Fixed-window Redis rate limiter. Returns `{ allowed, count, retryAfterSeconds }`.
+   */
+  async consumeRateLimit(
+    key: string,
+    limit: number,
+    windowSeconds = 60,
+  ): Promise<{ allowed: boolean; count: number; retryAfterSeconds: number }> {
+    if (this.client.status === "wait") {
+      await this.client.connect();
+    }
+    const count = await this.client.incr(key);
+    if (count === 1) {
+      await this.client.expire(key, windowSeconds);
+    }
+    const ttl = await this.client.ttl(key);
+    return {
+      allowed: count <= limit,
+      count,
+      retryAfterSeconds: ttl > 0 ? ttl : windowSeconds,
+    };
+  }
+
+  /**
+   * Atomic replay guard: returns true if key was newly set, false if already seen.
+   */
+  async claimReplayKey(key: string, ttlSeconds: number): Promise<boolean> {
+    if (this.client.status === "wait") {
+      await this.client.connect();
+    }
+    const result = await this.client.set(key, "1", "EX", ttlSeconds, "NX");
+    return result === "OK";
+  }
+
   async checkHealth(): Promise<{ status: "up" | "down"; error?: string }> {
     try {
       if (this.client.status === "wait") {

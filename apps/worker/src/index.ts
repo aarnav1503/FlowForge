@@ -10,6 +10,7 @@ import {
 import { getWorkerEnv } from "./env.js";
 import { DagExecutionEngine } from "./execution-engine.js";
 import { createWorkerHealthServer } from "./health.js";
+import { ScheduledTriggerDispatcher } from "./scheduler.js";
 
 /**
  * FlowForge Worker — Phase 4 BullMQ DAG execution runtime.
@@ -39,9 +40,29 @@ async function start(): Promise<void> {
     console.warn(`[worker:${env.WORKER_ID}] Redis connection error: ${err.message}`);
   });
 
+  const executionQueue = new Queue<ExecutionJobPayload>(QUEUE_NAMES.workflowExecution, {
+    connection,
+    prefix: env.WORKER_QUEUE_PREFIX,
+  });
+
   const resumeQueue = new Queue<ExecutionResumeJobPayload>(QUEUE_NAMES.workflowResume, {
     connection,
     prefix: env.WORKER_QUEUE_PREFIX,
+  });
+
+  const scheduler = new ScheduledTriggerDispatcher({
+    prisma,
+    batchSize: env.SCHEDULER_BATCH_SIZE,
+    enqueueExecution: async (payload, jobId) => {
+      const job = await executionQueue.add("execute", payload, {
+        jobId,
+        attempts: 2,
+        backoff: { type: "exponential", delay: 500 },
+        removeOnComplete: 200,
+        removeOnFail: 500,
+      });
+      return job.id;
+    },
   });
 
   const engine = new DagExecutionEngine({
@@ -147,11 +168,29 @@ async function start(): Promise<void> {
 
   await initBullMQ();
 
+  let schedulerBusy = false;
+  const schedulerTimer = setInterval(() => {
+    if (schedulerBusy || !workerInitialized) return;
+    schedulerBusy = true;
+    void scheduler
+      .dispatchDue()
+      .catch((err) => {
+        console.warn(
+          `[worker:${env.WORKER_ID}] Scheduler poll error: ${err instanceof Error ? err.message : "unknown"}`,
+        );
+      })
+      .finally(() => {
+        schedulerBusy = false;
+      });
+  }, env.SCHEDULER_POLL_INTERVAL_MS);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker:${env.WORKER_ID}] Received ${signal}, shutting down gracefully...`);
+    clearInterval(schedulerTimer);
     await new Promise<void>((resolve) => healthServer.close(() => resolve()));
     if (executionWorker) await executionWorker.close();
     if (resumeWorker) await resumeWorker.close();
+    await executionQueue.close();
     await resumeQueue.close();
     await prisma.$disconnect();
     if (connection.status !== "end") {

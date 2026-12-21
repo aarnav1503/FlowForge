@@ -37,6 +37,28 @@ enum ExecutionTriggerType {
   MANUAL
   WEBHOOK
   RETRY
+  SCHEDULE
+}
+
+enum TriggerType {
+  WEBHOOK
+  SCHEDULE
+}
+
+enum WebhookAuthMode {
+  HMAC_SHA256
+  HEADER_TOKEN
+}
+
+enum ScheduleCatchUpPolicy {
+  SKIP_MISSED
+  RUN_ONCE
+}
+
+enum WebhookDeliveryStatus {
+  ACCEPTED
+  DUPLICATE
+  REJECTED
 }
 
 enum ExecutionStatus {
@@ -80,6 +102,7 @@ model User {
   createdWorkflows    Workflow[]          @relation("WorkflowCreatedBy")
   createdVersions     WorkflowVersion[]   @relation("WorkflowVersionCreatedBy")
   triggeredExecutions WorkflowExecution[] @relation("ExecutionTriggeredBy")
+  createdTriggers     Trigger[]           @relation("TriggerCreatedBy")
 
   @@map("users")
 }
@@ -111,9 +134,11 @@ model Workspace {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  members    WorkspaceMember[]
-  workflows  Workflow[]
-  executions WorkflowExecution[]
+  members           WorkspaceMember[]
+  workflows         Workflow[]
+  executions        WorkflowExecution[]
+  triggers          Trigger[]
+  webhookDeliveries WebhookDelivery[]
 
   @@map("workspaces")
 }
@@ -154,6 +179,7 @@ model Workflow {
   activeVersion WorkflowVersion?    @relation("WorkflowActiveVersion", fields: [activeVersionId, id], references: [id, workflowId], onDelete: Restrict)
   versions      WorkflowVersion[]   @relation("WorkflowVersions")
   executions    WorkflowExecution[]
+  triggers      Trigger[]
 
   @@unique([activeVersionId, id])
   @@index([workspaceId, deletedAt, updatedAt(sort: Desc)])
@@ -182,6 +208,7 @@ model WorkflowVersion {
   restoredFromVersion WorkflowVersion?    @relation("WorkflowVersionRestore", fields: [restoredFromVersionId], references: [id], onDelete: SetNull)
   restoredVersions    WorkflowVersion[]   @relation("WorkflowVersionRestore")
   executions          WorkflowExecution[]
+  triggers            Trigger[]           @relation("TriggerPinnedVersion")
 
   @@unique([id, workflowId])
   @@unique([workflowId, versionNumber])
@@ -195,6 +222,8 @@ model WorkflowExecution {
   workflowId        String               @map("workflow_id") @db.Uuid
   workflowVersionId String               @map("workflow_version_id") @db.Uuid
   triggerType       ExecutionTriggerType @map("trigger_type")
+  triggerId         String?              @map("trigger_id") @db.Uuid
+  scheduledFor      DateTime?            @map("scheduled_for") @db.Timestamptz(6)
   status            ExecutionStatus      @default(QUEUED)
   idempotencyKey    String?              @map("idempotency_key") @db.VarChar(128)
   queueJobId        String?              @map("queue_job_id") @db.VarChar(128)
@@ -216,10 +245,13 @@ model WorkflowExecution {
   workspace       Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   workflow        Workflow        @relation(fields: [workflowId], references: [id], onDelete: Restrict)
   workflowVersion WorkflowVersion @relation(fields: [workflowVersionId], references: [id], onDelete: Restrict)
-  triggeredBy     User?           @relation("ExecutionTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
-  nodeExecutions  NodeExecution[]
-  logs            ExecutionLog[]
+  triggeredBy       User?             @relation("ExecutionTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+  trigger           Trigger?          @relation(fields: [triggerId], references: [id], onDelete: SetNull)
+  nodeExecutions    NodeExecution[]
+  logs              ExecutionLog[]
+  webhookDeliveries WebhookDelivery[]
 
+  @@unique([triggerId, scheduledFor])
   @@index([workspaceId, queuedAt(sort: Desc)])
   @@index([workflowId, queuedAt(sort: Desc)])
   @@index([status, queuedAt])
@@ -274,4 +306,68 @@ model ExecutionLog {
   @@index([executionId, level])
   @@index([executionId, timestamp(sort: Asc)])
   @@map("execution_logs")
+}
+
+model Trigger {
+  id                String          @id @default(uuid()) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  workflowId        String          @map("workflow_id") @db.Uuid
+  workflowVersionId String          @map("workflow_version_id") @db.Uuid
+  type              TriggerType
+  name              String          @db.VarChar(160)
+  enabled           Boolean         @default(false)
+  config            Json            @db.JsonB
+  // Webhook-specific fields (secrets stored strictly encrypted with AES-256-GCM; never plaintext)
+  pathToken         String?         @unique @map("path_token") @db.VarChar(64)
+  webhookAuthMode   WebhookAuthMode? @map("webhook_auth_mode")
+  secretCiphertext  String?         @map("secret_ciphertext") @db.Text
+  secretIv          String?         @map("secret_iv") @db.Text
+  secretAuthTag     String?         @map("secret_auth_tag") @db.Text
+  secretKeyVersion  Int?            @map("secret_key_version")
+  secretHint        String?         @map("secret_hint") @db.VarChar(16)
+  // Schedule-specific fields
+  nextRunAt         DateTime?       @map("next_run_at") @db.Timestamptz(6)
+  // Telemetry & audit
+  lastTriggeredAt   DateTime?       @map("last_triggered_at") @db.Timestamptz(6)
+  lastFailureAt     DateTime?       @map("last_failure_at") @db.Timestamptz(6)
+  lastErrorCode     String?         @map("last_error_code") @db.VarChar(64)
+  createdById       String?         @map("created_by_id") @db.Uuid
+  deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  workspace       Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  workflow        Workflow          @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  workflowVersion WorkflowVersion   @relation("TriggerPinnedVersion", fields: [workflowVersionId, workflowId], references: [id, workflowId], onDelete: Restrict)
+  createdBy       User?             @relation("TriggerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries      WebhookDelivery[]
+  executions      WorkflowExecution[]
+
+  @@index([workspaceId, workflowId, deletedAt])
+  @@index([type, enabled, deletedAt, nextRunAt])
+  @@map("triggers")
+}
+
+model WebhookDelivery {
+  id              String                @id @default(uuid()) @db.Uuid
+  triggerId       String                @map("trigger_id") @db.Uuid
+  workspaceId     String                @map("workspace_id") @db.Uuid
+  executionId     String?               @map("execution_id") @db.Uuid
+  deliveryId      String?               @map("delivery_id") @db.VarChar(128)
+  status          WebhookDeliveryStatus
+  httpMethod      String                @map("http_method") @db.VarChar(10)
+  contentType     String?               @map("content_type") @db.VarChar(120)
+  payloadBytes    Int                   @map("payload_bytes")
+  headersRedacted Json                  @map("headers_redacted") @db.JsonB
+  errorCode       String?               @map("error_code") @db.VarChar(64)
+  receivedAt      DateTime              @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  trigger   Trigger            @relation(fields: [triggerId], references: [id], onDelete: Cascade)
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  execution WorkflowExecution? @relation(fields: [executionId], references: [id], onDelete: SetNull)
+
+  @@unique([triggerId, deliveryId])
+  @@index([triggerId, receivedAt(sort: Desc)])
+  @@index([workspaceId, receivedAt(sort: Desc)])
+  @@map("webhook_deliveries")
 }

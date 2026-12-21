@@ -96,7 +96,8 @@ export interface ExecutionJobPayload {
   workflowVersionId: string;
   workspaceId: string;
   correlationId: string;
-  triggerType: "MANUAL" | "WEBHOOK" | "RETRY";
+  triggerType: "MANUAL" | "WEBHOOK" | "RETRY" | "SCHEDULE";
+  triggerId?: string;
 }
 
 export interface ExecutionResumeJobPayload extends ExecutionJobPayload {
@@ -106,4 +107,12 @@ export interface ExecutionResumeJobPayload extends ExecutionJobPayload {
 
 export function executionCancelFlagKey(executionId: string): string {
   return `flowforge:exec:cancel:${executionId}`;
+}
+
+export function webhookRateLimitKey(triggerId: string, windowBucket: number): string {
+  return `flowforge:rl:wh:${triggerId}:${windowBucket}`;
+}
+
+export function webhookReplayKey(digestHex: string): string {
+  return `flowforge:wh:replay:${digestHex}`;
 }

@@ -154,24 +154,45 @@ export class ExecutionsService implements OnModuleDestroy {
       triggerType: execution.triggerType,
     };
 
+    await this.enqueueExecutionJob(jobPayload, `exec-${execution.id}`);
+
+    return {
+      executionId: execution.id,
+      workflowId: execution.workflowId,
+      workflowVersionId: execution.workflowVersionId,
+      status: execution.status,
+      correlationId: execution.correlationId,
+      queuedAt: execution.queuedAt,
+    };
+  }
+
+  /**
+   * Enqueues an already-persisted QUEUED WorkflowExecution onto the Phase 4 BullMQ pipeline.
+   * Reused by manual, webhook, and scheduled triggers so there is strictly one queue/pipeline.
+   */
+  async enqueueExecutionJob(jobPayload: ExecutionJobPayload, jobId?: string): Promise<string> {
     try {
       const job = await this.executionQueue.add("execute", jobPayload, {
-        jobId: `exec-${execution.id}`,
+        jobId: jobId ?? `exec-${jobPayload.executionId}`,
         attempts: 2,
         backoff: { type: "exponential", delay: 500 },
         removeOnComplete: 200,
         removeOnFail: 500,
       });
 
+      const resolvedJobId = String(job.id ?? "");
       await this.prisma.workflowExecution.update({
-        where: { id: execution.id },
-        data: { queueJobId: String(job.id ?? "") },
+        where: { id: jobPayload.executionId },
+        data: { queueJobId: resolvedJobId },
       });
+      return resolvedJobId;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Queue unavailable";
-      this.logger.error(`[${correlationId}] Failed to enqueue execution ${execution.id}: ${msg}`);
+      this.logger.error(
+        `[${jobPayload.correlationId}] Failed to enqueue execution ${jobPayload.executionId}: ${msg}`,
+      );
       await this.prisma.workflowExecution.update({
-        where: { id: execution.id },
+        where: { id: jobPayload.executionId },
         data: {
           status: "FAILED",
           errorCode: "QUEUE_UNAVAILABLE",
@@ -185,15 +206,6 @@ export class ExecutionsService implements OnModuleDestroy {
         "Execution queue is currently unavailable.",
       );
     }
-
-    return {
-      executionId: execution.id,
-      workflowId: execution.workflowId,
-      workflowVersionId: execution.workflowVersionId,
-      status: execution.status,
-      correlationId: execution.correlationId,
-      queuedAt: execution.queuedAt,
-    };
   }
 
   async list(workspaceId: string, query: ListExecutionsQueryDto, workflowIdOverride?: string) {

@@ -11,7 +11,7 @@ import { getApiEnv } from "./env";
 
 async function bootstrap(): Promise<void> {
   const env = getApiEnv();
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   const logger = new Logger("Bootstrap");
 
   app.use(helmet());

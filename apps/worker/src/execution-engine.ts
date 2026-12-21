@@ -643,7 +643,7 @@ export class DagExecutionEngine {
     workflowVersionId: string;
     workspaceId: string;
     correlationId: string;
-    triggerType: "MANUAL" | "WEBHOOK" | "RETRY";
+    triggerType: "MANUAL" | "WEBHOOK" | "RETRY" | "SCHEDULE";
     triggeredAt: string;
     triggerPayload: unknown;
     node: WorkflowNode;

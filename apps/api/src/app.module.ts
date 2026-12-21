@@ -10,6 +10,7 @@ import { HealthModule } from "./health/health.module";
 import { NodesModule } from "./nodes/nodes.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { TriggersModule } from "./triggers/triggers.module";
 import { WorkflowsModule } from "./workflows/workflows.module";
 import { WorkspacesModule } from "./workspaces/workspaces.module";
 
@@ -36,6 +37,7 @@ class ConfigModule {}
     NodesModule,
     WorkflowsModule,
     ExecutionsModule,
+    TriggersModule,
   ],
   providers: [
     {

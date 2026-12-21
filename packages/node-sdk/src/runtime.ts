@@ -52,7 +52,7 @@ export interface NodeTimeoutMetadata {
 
 export interface NodeExecutionMetadata {
   correlationId: string;
-  triggerType: "MANUAL" | "WEBHOOK" | "RETRY";
+  triggerType: "MANUAL" | "WEBHOOK" | "RETRY" | "SCHEDULE";
   triggeredAt: string;
   retry: NodeRetryMetadata;
   timeout: NodeTimeoutMetadata;
@@ -204,6 +204,7 @@ export class NodeRuntimeRegistry {
   }
 }
 
+export * from "./integrations.js";
 export * from "./runtime-impl/ssrf-guard.js";
 export * from "./runtime-impl/condition-evaluator.js";
 export * from "./runtime-impl/core-runtime.js";

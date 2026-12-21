@@ -43,9 +43,20 @@ describe("api environment validation", () => {
       ...baseEnv,
       NODE_ENV: "production",
       JWT_ACCESS_SECRET: "a".repeat(48),
+      CREDENTIAL_ENCRYPTION_KEY: "b".repeat(64),
     });
     const dev = getApiEnv({ ...baseEnv, NODE_ENV: "development" });
     expect(prod.AUTH_COOKIE_SECURE).toBe(true);
     expect(dev.AUTH_COOKIE_SECURE).toBe(false);
+  });
+
+  it("fails fast in production when CREDENTIAL_ENCRYPTION_KEY is missing", () => {
+    expect(() =>
+      getApiEnv({
+        ...baseEnv,
+        NODE_ENV: "production",
+        JWT_ACCESS_SECRET: "a".repeat(48),
+      }),
+    ).toThrow(/CREDENTIAL_ENCRYPTION_KEY/);
   });
 });

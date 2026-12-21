@@ -35,6 +35,12 @@ export class CsrfOriginMiddleware implements NestMiddleware {
   }
 
   use(req: Request, res: Response, next: NextFunction): void {
+    // Public webhook endpoints use HMAC/token signature auth, never browser cookies.
+    if ((req.path ?? "").startsWith("/api/v1/webhooks/")) {
+      next();
+      return;
+    }
+
     if (!UNSAFE_METHODS.has(req.method.toUpperCase())) {
       next();
       return;

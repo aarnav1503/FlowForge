@@ -29,6 +29,15 @@ export const apiEnvSchema = baseNodeEnvSchema
       .enum(["true", "false"])
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
+    CREDENTIAL_ENCRYPTION_KEY: z.string().min(32).optional(),
+    WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    WEBHOOK_MAX_PAYLOAD_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024)
+      .max(10 * 1024 * 1024)
+      .default(1024 * 1024),
+    WEBHOOK_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(10_000).default(120),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.JWT_ACCESS_SECRET) {
@@ -38,15 +47,24 @@ export const apiEnvSchema = baseNodeEnvSchema
         message: "JWT_ACCESS_SECRET is required in production.",
       });
     }
+    if (env.NODE_ENV === "production" && !env.CREDENTIAL_ENCRYPTION_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["CREDENTIAL_ENCRYPTION_KEY"],
+        message: "CREDENTIAL_ENCRYPTION_KEY is required in production.",
+      });
+    }
   });
 
 export type ApiEnv = Omit<
   z.infer<typeof apiEnvSchema>,
-  "JWT_ACCESS_SECRET" | "AUTH_COOKIE_SECURE"
+  "JWT_ACCESS_SECRET" | "AUTH_COOKIE_SECURE" | "CREDENTIAL_ENCRYPTION_KEY"
 > & {
   JWT_ACCESS_SECRET: string;
   AUTH_COOKIE_SECURE: boolean;
   JWT_SECRET_IS_EPHEMERAL: boolean;
+  CREDENTIAL_ENCRYPTION_KEY: string;
+  ENCRYPTION_KEY_IS_EPHEMERAL: boolean;
 };
 
 let cachedEnv: ApiEnv | undefined;
@@ -55,11 +73,15 @@ export function getApiEnv(source: Record<string, string | undefined> = process.e
   const resolve = (raw: Record<string, string | undefined>): ApiEnv => {
     const parsed = parseEnv(apiEnvSchema, raw, "API environment");
     const isEphemeral = !parsed.JWT_ACCESS_SECRET;
+    const isEncEphemeral = !parsed.CREDENTIAL_ENCRYPTION_KEY;
     return {
       ...parsed,
       // Never use a weak hardcoded secret: generate a CSPRNG ephemeral key in dev/test only.
       JWT_ACCESS_SECRET: parsed.JWT_ACCESS_SECRET ?? randomBytes(48).toString("base64url"),
       JWT_SECRET_IS_EPHEMERAL: isEphemeral,
+      CREDENTIAL_ENCRYPTION_KEY:
+        parsed.CREDENTIAL_ENCRYPTION_KEY ?? randomBytes(32).toString("hex"),
+      ENCRYPTION_KEY_IS_EPHEMERAL: isEncEphemeral,
       AUTH_COOKIE_SECURE: parsed.AUTH_COOKIE_SECURE ?? parsed.NODE_ENV === "production",
     };
   };

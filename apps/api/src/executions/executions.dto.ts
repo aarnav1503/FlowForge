@@ -16,7 +16,7 @@ export const listExecutionsQuerySchema = z
     cursor: z.string().min(1).max(512).optional(),
     workflowId: z.string().uuid().optional(),
     status: z.enum(EXECUTION_STATUSES).optional(),
-    triggerType: z.enum(["MANUAL", "WEBHOOK", "RETRY"]).optional(),
+    triggerType: z.enum(["MANUAL", "WEBHOOK", "RETRY", "SCHEDULE"]).optional(),
   })
   .strict();
 
