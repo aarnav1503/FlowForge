@@ -162,6 +162,15 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | GET | `/triggers/:id/deliveries` | User (`VIEWER+`) | Paginated redacted webhook delivery audit records |
 | [PLAN] | POST / PUT | `/webhooks/:pathToken` | HMAC-SHA256 / Header token | Public webhook ingestion -> `202 Accepted` (`200 deduplicated: true` on duplicate delivery ID) |
 
+### 2.8 Simulations *(Implemented in Phase 7 — Isolated from Production Execution)*
+| Tag | Method | Path | Auth | Purpose |
+|---|---|---|---|---|
+| [ADDED] | POST | `/workflows/:id/simulate` | User (`EDITOR+`) | Run deterministic simulation against pinned immutable `WorkflowVersion` -> `201 Created` |
+| [ADDED] | GET | `/workflows/:id/simulations` | User (`VIEWER+`) | Paginated simulation history (`limit`, `cursor`, `status`) |
+| [ADDED] | GET | `/simulations/:id` | User (`VIEWER+`) | Full simulation details, `traceEvents`, `warnings`, and ordered `nodeResults` |
+| [ADDED] | GET | `/simulations/:id/nodes` | User (`VIEWER+`) | Ordered per-node simulation results |
+| [ADDED] | POST | `/simulations/:id/cancel` | User (`EDITOR+`) | Cancel an active simulation (`409` if already terminal) |
+
 > **Webhook URL note:** If `authMode = "url_secret"`, the secret is passed as `?token=<secret>` or `/webhooks/:pathToken` so `workflowId`/`triggerId` alone can never invoke a workflow. Exact route alias to be finalized in Phase 5.
 
 ## 3. Selected Key Request/Response Contracts

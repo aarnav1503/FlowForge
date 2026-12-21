@@ -11,6 +11,7 @@ import { NodesModule } from "./nodes/nodes.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RealtimeModule } from "./realtime/realtime.module";
 import { RedisModule } from "./redis/redis.module";
+import { SimulationsModule } from "./simulations/simulations.module";
 import { TriggersModule } from "./triggers/triggers.module";
 import { WorkflowsModule } from "./workflows/workflows.module";
 import { WorkspacesModule } from "./workspaces/workspaces.module";
@@ -40,6 +41,7 @@ class ConfigModule {}
     WorkflowsModule,
     ExecutionsModule,
     TriggersModule,
+    SimulationsModule,
   ],
   providers: [
     {

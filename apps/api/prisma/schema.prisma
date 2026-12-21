@@ -106,6 +106,23 @@ enum ExecutionLogLevel {
   ERROR
 }
 
+enum SimulationStatus {
+  VALIDATING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SimulationNodeStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+  UNSUPPORTED
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique @db.VarChar(320)
@@ -122,6 +139,7 @@ model User {
   createdVersions     WorkflowVersion[]   @relation("WorkflowVersionCreatedBy")
   triggeredExecutions WorkflowExecution[] @relation("ExecutionTriggeredBy")
   createdTriggers     Trigger[]           @relation("TriggerCreatedBy")
+  simulationRuns      SimulationRun[]     @relation("SimulationRequestedBy")
 
   @@map("users")
 }
@@ -159,6 +177,7 @@ model Workspace {
   triggers          Trigger[]
   webhookDeliveries WebhookDelivery[]
   executionEvents   ExecutionEvent[]
+  simulationRuns    SimulationRun[]
 
   @@map("workspaces")
 }
@@ -200,6 +219,7 @@ model Workflow {
   versions      WorkflowVersion[]   @relation("WorkflowVersions")
   executions    WorkflowExecution[]
   triggers      Trigger[]
+  simulations   SimulationRun[]
 
   @@unique([activeVersionId, id])
   @@index([workspaceId, deletedAt, updatedAt(sort: Desc)])
@@ -229,6 +249,7 @@ model WorkflowVersion {
   restoredVersions    WorkflowVersion[]   @relation("WorkflowVersionRestore")
   executions          WorkflowExecution[]
   triggers            Trigger[]           @relation("TriggerPinnedVersion")
+  simulations         SimulationRun[]     @relation("SimulationPinnedVersion")
 
   @@unique([id, workflowId])
   @@unique([workflowId, versionNumber])
@@ -420,4 +441,70 @@ model ExecutionEvent {
   @@index([workspaceId, timestamp(sort: Desc)])
   @@index([workflowId, timestamp(sort: Desc)])
   @@map("execution_events")
+}
+
+model SimulationRun {
+  id                String           @id @default(uuid()) @db.Uuid
+  workspaceId       String           @map("workspace_id") @db.Uuid
+  workflowId        String           @map("workflow_id") @db.Uuid
+  workflowVersionId String           @map("workflow_version_id") @db.Uuid
+  requestedById     String?          @map("requested_by_id") @db.Uuid
+  status            SimulationStatus @default(VALIDATING)
+  triggerInput      Json             @map("trigger_input") @db.JsonB
+  fixturesSummary   Json             @map("fixtures_summary") @db.JsonB
+  options           Json             @db.JsonB
+  traceEvents       Json             @map("trace_events") @db.JsonB
+  warnings          Json             @db.JsonB
+  errorCode         String?          @map("error_code") @db.VarChar(64)
+  errorMessage      String?          @map("error_message") @db.Text
+  totalNodes        Int              @default(0) @map("total_nodes")
+  completedNodes    Int              @default(0) @map("completed_nodes")
+  failedNodes       Int              @default(0) @map("failed_nodes")
+  skippedNodes      Int              @default(0) @map("skipped_nodes")
+  unsupportedNodes  Int              @default(0) @map("unsupported_nodes")
+  cancelRequestedAt DateTime?        @map("cancel_requested_at") @db.Timestamptz(6)
+  startedAt         DateTime         @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt        DateTime?        @map("finished_at") @db.Timestamptz(6)
+  durationMs        Int?             @map("duration_ms")
+
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  workflow        Workflow               @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  workflowVersion WorkflowVersion        @relation("SimulationPinnedVersion", fields: [workflowVersionId, workflowId], references: [id, workflowId], onDelete: Restrict)
+  requestedBy     User?                  @relation("SimulationRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  nodeResults     SimulationNodeResult[]
+
+  @@index([workspaceId, startedAt(sort: Desc)])
+  @@index([workflowId, startedAt(sort: Desc)])
+  @@index([workspaceId, status])
+  @@map("simulation_runs")
+}
+
+model SimulationNodeResult {
+  id               String               @id @default(uuid()) @db.Uuid
+  simulationRunId  String               @map("simulation_run_id") @db.Uuid
+  nodeId           String               @map("node_id") @db.VarChar(64)
+  nodeType         String               @map("node_type") @db.VarChar(64)
+  nodeVersion      Int                  @map("node_version")
+  executionOrder   Int                  @map("execution_order")
+  status           SimulationNodeStatus
+  inputRefs        Json?                @map("input_refs") @db.JsonB
+  output           Json?                @db.JsonB
+  outputTruncated  Boolean              @default(false) @map("output_truncated")
+  activeHandles    String[]             @default([]) @map("active_handles")
+  selectedBranch   String?              @map("selected_branch") @db.VarChar(32)
+  skipReason       String?              @map("skip_reason") @db.VarChar(64)
+  simulatedDelayMs Int?                 @map("simulated_delay_ms")
+  mocked           Boolean              @default(false)
+  errorCode        String?              @map("error_code") @db.VarChar(64)
+  errorMessage     String?              @map("error_message") @db.Text
+  metadata         Json?                @db.JsonB
+  startedAt        DateTime?            @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime?            @map("finished_at") @db.Timestamptz(6)
+  durationMs       Int?                 @map("duration_ms")
+
+  simulationRun SimulationRun @relation(fields: [simulationRunId], references: [id], onDelete: Cascade)
+
+  @@unique([simulationRunId, nodeId])
+  @@index([simulationRunId, executionOrder(sort: Asc)])
+  @@map("simulation_node_results")
 }
