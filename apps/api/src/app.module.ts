@@ -1,5 +1,6 @@
 import { Global, MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
+import { AiGenerationModule } from "./ai/ai-generation.module";
 import { AuthModule } from "./auth/auth.module";
 import { CorrelationIdMiddleware } from "./common/correlation-id.middleware";
 import { CsrfOriginMiddleware } from "./common/csrf-origin.middleware";
@@ -42,6 +43,7 @@ class ConfigModule {}
     ExecutionsModule,
     TriggersModule,
     SimulationsModule,
+    AiGenerationModule,
   ],
   providers: [
     {

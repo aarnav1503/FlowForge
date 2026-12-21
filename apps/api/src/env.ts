@@ -39,6 +39,27 @@ export const apiEnvSchema = baseNodeEnvSchema
       .default(1024 * 1024),
     WEBHOOK_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(10_000).default(120),
     WORKER_STALE_THRESHOLD_MS: z.coerce.number().int().min(2000).max(300_000).default(15_000),
+    // Phase 8 — AI Workflow Generation (server-side only; API starts safely when disabled/unconfigured)
+    AI_GENERATION_ENABLED: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((value) => value === "true"),
+    AI_PROVIDER: z.enum(["none", "openai_compatible", "anthropic"]).default("none"),
+    AI_API_KEY: z.string().min(1).optional(),
+    AI_MODEL: z.string().min(1).max(160).optional(),
+    AI_BASE_URL: z
+      .string()
+      .url()
+      .refine(
+        (url) => url.startsWith("http://") || url.startsWith("https://"),
+        "AI_BASE_URL must use http:// or https:// scheme",
+      )
+      .optional(),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(16_384).default(4_096),
+    AI_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
+    AI_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(120).default(10),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.JWT_ACCESS_SECRET) {

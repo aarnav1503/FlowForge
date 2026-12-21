@@ -171,6 +171,11 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | GET | `/simulations/:id/nodes` | User (`VIEWER+`) | Ordered per-node simulation results |
 | [ADDED] | POST | `/simulations/:id/cancel` | User (`EDITOR+`) | Cancel an active simulation (`409` if already terminal) |
 
+### 2.9 AI Workflow Generation *(Implemented in Phase 8 — Stateless Draft Proposals Only)*
+| Tag | Method | Path | Auth | Purpose |
+|---|---|---|---|---|
+| [ADDED] | POST | `/ai/workflows/generate` | User (`EDITOR+`) | Generate & validate a non-persisted draft `AiWorkflowProposalDto` (`503 AI_NOT_CONFIGURED` if disabled; `422 AI_INVALID_PROPOSAL` on invalid/unsafe output; never saves or executes) |
+
 > **Webhook URL note:** If `authMode = "url_secret"`, the secret is passed as `?token=<secret>` or `/webhooks/:pathToken` so `workflowId`/`triggerId` alone can never invoke a workflow. Exact route alias to be finalized in Phase 5.
 
 ## 3. Selected Key Request/Response Contracts

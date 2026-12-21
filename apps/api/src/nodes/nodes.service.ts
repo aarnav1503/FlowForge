@@ -81,6 +81,10 @@ export class NodesService {
     return this.registry.toKnownNodePortSpecs();
   }
 
+  getRegistry(): NodeManifestRegistry {
+    return this.registry;
+  }
+
   private rethrowRegistryError(err: unknown): never {
     if (err instanceof NodeRegistryError) {
       if (err.code === "NODE_TYPE_NOT_FOUND" || err.code === "NODE_VERSION_UNSUPPORTED") {
