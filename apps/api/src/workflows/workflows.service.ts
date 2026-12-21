@@ -22,6 +22,7 @@ import {
 interface CursorPayload {
   id: string;
   ts: string;
+  v?: number;
 }
 
 function encodeCursor(payload: CursorPayload): string {
@@ -399,7 +400,7 @@ export class WorkflowsService {
   async listVersions(workspaceId: string, workflowId: string, query: ListVersionsQueryDto) {
     const workflow = await this.prisma.workflow.findFirst({
       where: { id: workflowId, workspaceId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, activeVersionId: true },
     });
     if (!workflow) {
       throw new AppHttpException(
@@ -414,15 +415,17 @@ export class WorkflowsService {
       where: {
         workflowId,
         ...(cursorPayload
-          ? {
-              OR: [
-                { createdAt: { lt: new Date(cursorPayload.ts) } },
-                {
-                  createdAt: new Date(cursorPayload.ts),
-                  id: { lt: cursorPayload.id },
-                },
-              ],
-            }
+          ? typeof cursorPayload.v === "number"
+            ? { versionNumber: { lt: cursorPayload.v } }
+            : {
+                OR: [
+                  { createdAt: { lt: new Date(cursorPayload.ts) } },
+                  {
+                    createdAt: new Date(cursorPayload.ts),
+                    id: { lt: cursorPayload.id },
+                  },
+                ],
+              }
           : {}),
       },
       take: query.limit + 1,
@@ -439,13 +442,19 @@ export class WorkflowsService {
         graphHash: true,
         schemaVersion: true,
         createdById: true,
+        createdBy: { select: { id: true, displayName: true } },
         createdAt: true,
       },
     });
 
     const hasMore = rows.length > query.limit;
-    const items = hasMore ? rows.slice(0, query.limit) : rows;
-    const lastItem = items[items.length - 1];
+    const sliced = hasMore ? rows.slice(0, query.limit) : rows;
+    const items = sliced.map((r) => ({
+      ...r,
+      createdBy: r.createdBy ? { id: r.createdBy.id, displayName: r.createdBy.displayName } : null,
+      isActive: workflow.activeVersionId === r.id,
+    }));
+    const lastItem = sliced[sliced.length - 1];
 
     return {
       items,
@@ -453,7 +462,11 @@ export class WorkflowsService {
         hasMore,
         nextCursor:
           hasMore && lastItem
-            ? encodeCursor({ id: lastItem.id, ts: lastItem.createdAt.toISOString() })
+            ? encodeCursor({
+                id: lastItem.id,
+                ts: lastItem.createdAt.toISOString(),
+                v: lastItem.versionNumber,
+              })
             : null,
       },
     };
@@ -479,6 +492,8 @@ export class WorkflowsService {
         graphHash: true,
         schemaVersion: true,
         createdById: true,
+        createdBy: { select: { id: true, displayName: true } },
+        workflow: { select: { activeVersionId: true } },
         createdAt: true,
       },
     });
@@ -491,6 +506,13 @@ export class WorkflowsService {
       );
     }
 
-    return version;
+    const { workflow: wfRef, ...rest } = version;
+    return {
+      ...rest,
+      createdBy: rest.createdBy
+        ? { id: rest.createdBy.id, displayName: rest.createdBy.displayName }
+        : null,
+      isActive: wfRef.activeVersionId === rest.id,
+    };
   }
 }

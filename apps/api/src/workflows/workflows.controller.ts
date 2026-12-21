@@ -23,6 +23,11 @@ import {
   WorkspaceContextService,
 } from "../workspaces/workspace-context.service";
 import {
+  compareVersionsQuerySchema,
+  restoreVersionRequestSchema,
+} from "@flowforge/shared";
+import { WorkflowVersionsService } from "../workflow-versions/workflow-versions.service";
+import {
   createVersionSchema,
   createWorkflowSchema,
   listVersionsQuerySchema,
@@ -44,6 +49,7 @@ import { WorkflowsService } from "./workflows.service";
 export class WorkflowsController {
   constructor(
     @Inject(WorkflowsService) private readonly workflowsService: WorkflowsService,
+    @Inject(WorkflowVersionsService) private readonly versionsService: WorkflowVersionsService,
     @Inject(WorkspaceContextService) private readonly workspaceContext: WorkspaceContextService,
   ) {}
 
@@ -147,6 +153,47 @@ export class WorkflowsController {
     const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "VIEWER");
     const dto = parseWithZod(listVersionsQuerySchema, query);
     return this.workflowsService.listVersions(ctx.workspaceId, workflowId, dto);
+  }
+
+  // Declared before :versionId so NestJS matches /versions/compare deterministically.
+  @Get(":id/versions/compare")
+  @ApiOperation({ summary: "Compare two immutable workflow version snapshots deterministically" })
+  async compareVersions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers(WORKSPACE_ID_HEADER) workspaceHeader: string | undefined,
+    @Param("id") id: string,
+    @Query() query: unknown,
+  ) {
+    const workflowId = parseWithZod(uuidParamSchema, id);
+    const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "VIEWER");
+    const dto = parseWithZod(compareVersionsQuerySchema, query);
+    return this.versionsService.compare(ctx.workspaceId, workflowId, dto.from, dto.to);
+  }
+
+  @Post(":id/versions/:versionId/restore")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      "Restore a historical workflow version by creating a new immutable version (preserves history)",
+  })
+  async restoreVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers(WORKSPACE_ID_HEADER) workspaceHeader: string | undefined,
+    @Param("id") id: string,
+    @Param("versionId") versionIdParam: string,
+    @Body() body: unknown,
+  ) {
+    const workflowId = parseWithZod(uuidParamSchema, id);
+    const versionId = parseWithZod(uuidParamSchema, versionIdParam);
+    const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "EDITOR");
+    const dto = parseWithZod(restoreVersionRequestSchema, body);
+    return this.versionsService.restoreVersion(
+      ctx.workspaceId,
+      workflowId,
+      versionId,
+      user.id,
+      dto,
+    );
   }
 
   @Get(":id/versions/:versionId")

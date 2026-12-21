@@ -8,3 +8,4 @@ export * from "./expressions.js";
 export * from "./redaction.js";
 export * from "./self-healing.js";
 export * from "./simulation.js";
+export * from "./workflow-versions.js";

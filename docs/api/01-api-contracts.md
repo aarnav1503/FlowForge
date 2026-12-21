@@ -177,6 +177,14 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [ADDED] | POST | `/ai/workflows/generate` | User (`EDITOR+`) | Generate & validate a non-persisted draft `AiWorkflowProposalDto` (`503 AI_NOT_CONFIGURED` if disabled; `422 AI_INVALID_PROPOSAL` on invalid/unsafe output; never saves or executes) |
 | [ADDED] | POST | `/ai/executions/:executionId/diagnose` | User (`EDITOR+`) | Diagnose a `FAILED`/`CANCELLED` execution against its immutable `WorkflowVersion` -> `SelfHealingResponseDto` (`REPAIR_PROPOSED` / `NO_WORKFLOW_REPAIR_RECOMMENDED` / `INSUFFICIENT_EVIDENCE`; stateless, never applies/executes) |
 
+### 2.10 Workflow Version Control & Graph Diff *(Implemented in Phase 10)*
+| Tag | Method | Path | Auth | Purpose |
+|---|---|---|---|---|
+| [ADDED] | GET | `/workflows/:id/versions` | User (`VIEWER+`) | Paginated history ordered deterministically by `versionNumber DESC` (includes `isActive` and safe `createdBy: { id, displayName }`) |
+| [ADDED] | GET | `/workflows/:id/versions/compare?from=<uuid>&to=<uuid>` | User (`VIEWER+`) | Deterministic field-level diff of two immutable snapshots (`WorkflowDiffResponseDto`) |
+| [ADDED] | GET | `/workflows/:id/versions/:versionId` | User (`VIEWER+`) | Retrieve exact immutable version snapshot with `isActive` and safe `createdBy` |
+| [ADDED] | POST | `/workflows/:id/versions/:versionId/restore` | User (`EDITOR+`) | Restore historical snapshot as a **new** version (`source: "RESTORE"`, `expectedRevision` optimistic concurrency; preserves all prior versions) |
+
 > **Webhook URL note:** If `authMode = "url_secret"`, the secret is passed as `?token=<secret>` or `/webhooks/:pathToken` so `workflowId`/`triggerId` alone can never invoke a workflow. Exact route alias to be finalized in Phase 5.
 
 ## 3. Selected Key Request/Response Contracts
