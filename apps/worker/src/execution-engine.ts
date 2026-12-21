@@ -24,6 +24,8 @@ import {
   type WorkflowNode,
 } from "@flowforge/workflow-schema";
 
+import type { ExecutionEventPublisher } from "./event-publisher.js";
+
 export interface ExecutionEngineOptions {
   prisma: PrismaClient;
   workerId: string;
@@ -31,6 +33,7 @@ export interface ExecutionEngineOptions {
   runtimeRegistry?: NodeRuntimeRegistry;
   isCancelFlagSet?: (executionId: string) => Promise<boolean>;
   scheduleResume: (payload: ExecutionResumeJobPayload, delayMs: number) => Promise<string | void>;
+  eventPublisher?: ExecutionEventPublisher;
 }
 
 type EdgeState = "PENDING" | "ACTIVE" | "INACTIVE";
@@ -57,6 +60,7 @@ export class DagExecutionEngine {
   private readonly runtimeRegistry: NodeRuntimeRegistry;
   private readonly isCancelFlagSet?: (executionId: string) => Promise<boolean>;
   private readonly scheduleResume: ExecutionEngineOptions["scheduleResume"];
+  private readonly eventPublisher?: ExecutionEventPublisher;
 
   constructor(options: ExecutionEngineOptions) {
     this.prisma = options.prisma;
@@ -65,6 +69,50 @@ export class DagExecutionEngine {
     this.runtimeRegistry = options.runtimeRegistry ?? createCoreRuntimeRegistry();
     this.isCancelFlagSet = options.isCancelFlagSet;
     this.scheduleResume = options.scheduleResume;
+    this.eventPublisher = options.eventPublisher;
+  }
+
+  private async emitEvent(
+    ctx: {
+      executionId: string;
+      workspaceId: string;
+      workflowId: string;
+      workflowVersionId: string;
+    },
+    eventType:
+      | "EXECUTION_STARTED"
+      | "EXECUTION_WAITING"
+      | "EXECUTION_RESUMED"
+      | "EXECUTION_PROGRESS"
+      | "EXECUTION_COMPLETED"
+      | "EXECUTION_FAILED"
+      | "EXECUTION_CANCELLED"
+      | "NODE_STARTED"
+      | "NODE_WAITING"
+      | "NODE_RETRY_SCHEDULED"
+      | "NODE_COMPLETED"
+      | "NODE_FAILED"
+      | "NODE_SKIPPED"
+      | "NODE_CANCELLED",
+    options: {
+      nodeId?: string;
+      nodeExecutionId?: string;
+      dedupKey?: string;
+      payload?: Record<string, unknown>;
+    } = {},
+  ): Promise<void> {
+    if (!this.eventPublisher) return;
+    await this.eventPublisher.publish({
+      executionId: ctx.executionId,
+      workspaceId: ctx.workspaceId,
+      workflowId: ctx.workflowId,
+      workflowVersionId: ctx.workflowVersionId,
+      nodeExecutionId: options.nodeExecutionId ?? null,
+      nodeId: options.nodeId ?? null,
+      eventType,
+      dedupKey: options.dedupKey ?? null,
+      payload: options.payload,
+    });
   }
 
   private async appendLog(
@@ -171,11 +219,24 @@ export class DagExecutionEngine {
       };
     }
 
+    const execCtx = {
+      executionId: execution.id,
+      workspaceId: execution.workspaceId,
+      workflowId: execution.workflowId,
+      workflowVersionId: execution.workflowVersionId,
+    };
+
     const startedAt = execution.startedAt ?? new Date();
 
     if (execution.cancelRequestedAt !== null) {
-      await this.transitionExecutionTerminal(execution.id, "CANCELLED", startedAt);
-      await this.appendLog(execution.id, "INFO", "EXECUTION_CANCELLED", "Execution cancelled before starting.");
+      const transitioned = await this.transitionExecutionTerminal(execution.id, "CANCELLED", startedAt);
+      if (transitioned) {
+        await this.appendLog(execution.id, "INFO", "EXECUTION_CANCELLED", "Execution cancelled before starting.");
+        await this.emitEvent(execCtx, "EXECUTION_CANCELLED", {
+          dedupKey: "exec:cancelled",
+          payload: { reason: "cancelled_before_start" },
+        });
+      }
       return { executionId: execution.id, status: "CANCELLED" };
     }
 
@@ -196,6 +257,11 @@ export class DagExecutionEngine {
           errorCode: current?.errorCode,
         };
       }
+
+      await this.emitEvent(execCtx, "EXECUTION_RESUMED", {
+        nodeId: resume.resumeNodeId,
+        payload: { workerId: this.workerId, resumeAttempt: resume.resumeAttempt },
+      });
 
       // Mark waiting delay node COMPLETED cleanly.
       const existingDelay = await this.prisma.nodeExecution.findUnique({
@@ -232,6 +298,12 @@ export class DagExecutionEngine {
           `Delay node "${resume.resumeNodeId}" resumed execution.`,
           { nodeId: resume.resumeNodeId, nodeExecutionId: existingDelay.id },
         );
+        await this.emitEvent(execCtx, "NODE_COMPLETED", {
+          nodeId: resume.resumeNodeId,
+          nodeExecutionId: existingDelay.id,
+          dedupKey: `node:${resume.resumeNodeId}:${resume.resumeAttempt}:completed`,
+          payload: { activeHandles: ["output"], resumed: true },
+        });
       }
     } else if (execution.status === "QUEUED") {
       const claimed = await this.prisma.workflowExecution.updateMany({
@@ -252,6 +324,10 @@ export class DagExecutionEngine {
       }
       await this.appendLog(execution.id, "INFO", "EXECUTION_STARTED", "Execution started on worker.", {
         meta: { workerId: this.workerId, workflowVersionId: execution.workflowVersionId },
+      });
+      await this.emitEvent(execCtx, "EXECUTION_STARTED", {
+        dedupKey: "exec:started",
+        payload: { workerId: this.workerId, triggerType: execution.triggerType },
       });
     } else if (execution.status === "WAITING") {
       // Duplicate initial execution job delivered while already waiting for a delay.
@@ -284,6 +360,14 @@ export class DagExecutionEngine {
         message: errMsg,
       });
       await this.appendLog(execution.id, "ERROR", "EXECUTION_FAILED", `Graph validation failed: ${errMsg}`);
+      await this.emitEvent(execCtx, "EXECUTION_FAILED", {
+        dedupKey: "exec:failed",
+        payload: {
+          errorCode: "WORKFLOW_VALIDATION_FAILED",
+          errorMessage: sanitizeLogMessage(errMsg, 500),
+          durationMs: Math.max(0, Date.now() - startedAt.getTime()),
+        },
+      });
       return {
         executionId: execution.id,
         status: "FAILED",
@@ -361,6 +445,17 @@ export class DagExecutionEngine {
           `Node "${row.nodeId}" failed due to worker interruption.`,
           { nodeId: row.nodeId, nodeExecutionId: row.id, meta: { errorCode: "WORKER_INTERRUPTED" } },
         );
+        await this.emitEvent(execCtx, "NODE_FAILED", {
+          nodeId: row.nodeId,
+          nodeExecutionId: row.id,
+          dedupKey: `node:${row.nodeId}:${row.attempt}:interrupted`,
+          payload: {
+            nodeType: row.nodeType,
+            attempt: row.attempt,
+            errorCode: "WORKER_INTERRUPTED",
+            errorMessage: "Worker stopped unexpectedly while this node was running.",
+          },
+        });
         nodeStates.set(row.nodeId, {
           status: "FAILED",
           output: row.output,
@@ -560,23 +655,65 @@ export class DagExecutionEngine {
       }
 
       if (cancelled || fatalError) break;
+
+      const statusCounts = {
+        totalNodes: graph.nodes.length,
+        completedNodes: 0,
+        failedNodes: 0,
+        skippedNodes: 0,
+        waitingNodes: 0,
+        runningNodes: 0,
+        pendingNodes: 0,
+        cancelledNodes: 0,
+      };
+      for (const s of nodeStates.values()) {
+        if (s.status === "COMPLETED") statusCounts.completedNodes += 1;
+        else if (s.status === "FAILED") statusCounts.failedNodes += 1;
+        else if (s.status === "SKIPPED") statusCounts.skippedNodes += 1;
+        else if (s.status === "WAITING") statusCounts.waitingNodes += 1;
+        else if (s.status === "RUNNING") statusCounts.runningNodes += 1;
+        else if (s.status === "CANCELLED") statusCounts.cancelledNodes += 1;
+        else statusCounts.pendingNodes += 1;
+      }
+      await this.emitEvent(execCtx, "EXECUTION_PROGRESS", { payload: statusCounts });
     }
 
     if (cancelled) {
-      await this.transitionExecutionTerminal(execution.id, "CANCELLED", startedAt);
-      await this.appendLog(execution.id, "INFO", "EXECUTION_CANCELLED", "Execution was cancelled.");
+      const transitioned = await this.transitionExecutionTerminal(execution.id, "CANCELLED", startedAt);
+      if (transitioned) {
+        await this.appendLog(execution.id, "INFO", "EXECUTION_CANCELLED", "Execution was cancelled.");
+        await this.emitEvent(execCtx, "EXECUTION_CANCELLED", {
+          dedupKey: "exec:cancelled",
+          payload: { durationMs: Math.max(0, Date.now() - startedAt.getTime()) },
+        });
+      }
       return { executionId: execution.id, status: "CANCELLED" };
     }
 
     if (fatalError) {
-      await this.transitionExecutionTerminal(execution.id, "FAILED", startedAt, fatalError);
-      await this.appendLog(
+      const transitioned = await this.transitionExecutionTerminal(
         execution.id,
-        "ERROR",
-        "EXECUTION_FAILED",
-        `Execution failed: ${fatalError.message}`,
-        { meta: { errorCode: fatalError.code } },
+        "FAILED",
+        startedAt,
+        fatalError,
       );
+      if (transitioned) {
+        await this.appendLog(
+          execution.id,
+          "ERROR",
+          "EXECUTION_FAILED",
+          `Execution failed: ${fatalError.message}`,
+          { meta: { errorCode: fatalError.code } },
+        );
+        await this.emitEvent(execCtx, "EXECUTION_FAILED", {
+          dedupKey: "exec:failed",
+          payload: {
+            errorCode: fatalError.code,
+            errorMessage: sanitizeLogMessage(fatalError.message, 500),
+            durationMs: Math.max(0, Date.now() - startedAt.getTime()),
+          },
+        });
+      }
       return { executionId: execution.id, status: "FAILED", errorCode: fatalError.code };
     }
 
@@ -594,6 +731,10 @@ export class DagExecutionEngine {
       };
       await this.transitionExecutionTerminal(execution.id, "FAILED", startedAt, error);
       await this.appendLog(execution.id, "ERROR", "EXECUTION_FAILED", error.message);
+      await this.emitEvent(execCtx, "EXECUTION_FAILED", {
+        dedupKey: "exec:failed",
+        payload: { errorCode: error.code, errorMessage: error.message },
+      });
       return { executionId: execution.id, status: "FAILED", errorCode: error.code };
     }
 
@@ -602,8 +743,13 @@ export class DagExecutionEngine {
 
     const transitioned = await this.transitionExecutionTerminal(execution.id, "COMPLETED", startedAt);
     if (transitioned) {
+      const durationMs = Math.max(0, Date.now() - startedAt.getTime());
       await this.appendLog(execution.id, "INFO", "EXECUTION_COMPLETED", "Workflow execution completed.", {
-        meta: { durationMs: Math.max(0, Date.now() - startedAt.getTime()) },
+        meta: { durationMs },
+      });
+      await this.emitEvent(execCtx, "EXECUTION_COMPLETED", {
+        dedupKey: "exec:completed",
+        payload: { durationMs, totalNodes: graph.nodes.length },
       });
     }
     return { executionId: execution.id, status: "COMPLETED" };
@@ -628,13 +774,31 @@ export class DagExecutionEngine {
         finishedAt: now,
         durationMs: 0,
       },
-      select: { id: true },
+      select: {
+        id: true,
+        execution: { select: { workspaceId: true, workflowId: true, workflowVersionId: true } },
+      },
     });
     await this.appendLog(executionId, "INFO", "NODE_SKIPPED", `Node "${node.id}" skipped (${skipReason}).`, {
       nodeId: node.id,
       nodeExecutionId: record.id,
       meta: { skipReason },
     });
+    await this.emitEvent(
+      {
+        executionId,
+        workspaceId: record.execution.workspaceId,
+        workflowId: record.execution.workflowId,
+        workflowVersionId: record.execution.workflowVersionId,
+      },
+      "NODE_SKIPPED",
+      {
+        nodeId: node.id,
+        nodeExecutionId: record.id,
+        dedupKey: `node:${node.id}:1:skipped`,
+        payload: { nodeType: node.type, skipReason },
+      },
+    );
   }
 
   private async runSingleNode(args: {
@@ -688,6 +852,17 @@ export class DagExecutionEngine {
         nodeId: node.id,
         nodeExecutionId: failedRow.id,
         meta: { errorCode: "NODE_CONFIG_INVALID" },
+      });
+      await this.emitEvent(args, "NODE_FAILED", {
+        nodeId: node.id,
+        nodeExecutionId: failedRow.id,
+        dedupKey: `node:${node.id}:${attempt}:config_invalid`,
+        payload: {
+          nodeType: node.type,
+          attempt,
+          errorCode: "NODE_CONFIG_INVALID",
+          errorMessage: sanitizeLogMessage(message, 500),
+        },
       });
       return {
         nodeId: node.id,
@@ -768,6 +943,12 @@ export class DagExecutionEngine {
         `Node "${node.id}" (${node.type}@${node.version}) started (attempt ${attempt}/${maxAttempts}).`,
         { nodeId: node.id, nodeExecutionId: nodeRow.id, meta: { attempt, maxAttempts } },
       );
+      await this.emitEvent(args, "NODE_STARTED", {
+        nodeId: node.id,
+        nodeExecutionId: nodeRow.id,
+        dedupKey: `node:${node.id}:${attempt}:started`,
+        payload: { nodeType: node.type, nodeVersion: node.version, attempt, maxAttempts },
+      });
 
       const abortController = new AbortController();
       const timeoutHandle = setTimeout(() => abortController.abort(), effectiveTimeoutMs);
@@ -889,6 +1070,15 @@ export class DagExecutionEngine {
               meta: { resumeAfterMs: result.resumeAfterMs, resumeAt: resumeAt.toISOString() },
             },
           );
+          await this.emitEvent(args, "NODE_WAITING", {
+            nodeId: node.id,
+            nodeExecutionId: nodeRow.id,
+            payload: { attempt, resumeAfterMs: result.resumeAfterMs, resumeAt: resumeAt.toISOString() },
+          });
+          await this.emitEvent(args, "EXECUTION_WAITING", {
+            nodeId: node.id,
+            payload: { resumeAfterMs: result.resumeAfterMs, resumeAt: resumeAt.toISOString() },
+          });
 
           return {
             nodeId: node.id,
@@ -931,6 +1121,12 @@ export class DagExecutionEngine {
             meta: { durationMs, outputTruncated: capped.truncated, activeHandles },
           },
         );
+        await this.emitEvent(args, "NODE_COMPLETED", {
+          nodeId: node.id,
+          nodeExecutionId: nodeRow.id,
+          dedupKey: `node:${node.id}:${attempt}:completed`,
+          payload: { nodeType: node.type, attempt, durationMs, activeHandles, outputTruncated: capped.truncated },
+        });
 
         return {
           nodeId: node.id,
@@ -959,6 +1155,12 @@ export class DagExecutionEngine {
               finishedAt,
               durationMs,
             },
+          });
+          await this.emitEvent(args, "NODE_CANCELLED", {
+            nodeId: node.id,
+            nodeExecutionId: nodeRow.id,
+            dedupKey: `node:${node.id}:${attempt}:cancelled`,
+            payload: { attempt, durationMs },
           });
           return { nodeId: node.id, status: "CANCELLED", activeHandles: [], attempt };
         }
@@ -995,6 +1197,11 @@ export class DagExecutionEngine {
             `Node "${node.id}" attempt ${attempt} failed (${errorCode}); retrying in ${delayMs}ms.`,
             { nodeId: node.id, nodeExecutionId: nodeRow.id, meta: { attempt, delayMs, errorCode } },
           );
+          await this.emitEvent(args, "NODE_RETRY_SCHEDULED", {
+            nodeId: node.id,
+            nodeExecutionId: nodeRow.id,
+            payload: { attempt, nextAttempt: attempt + 1, delayMs, errorCode },
+          });
           await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
           continue;
         }
@@ -1006,6 +1213,12 @@ export class DagExecutionEngine {
           `Node "${node.id}" failed (${errorCode}): ${errorMessage}`,
           { nodeId: node.id, nodeExecutionId: nodeRow.id, meta: { attempt, errorCode } },
         );
+        await this.emitEvent(args, "NODE_FAILED", {
+          nodeId: node.id,
+          nodeExecutionId: nodeRow.id,
+          dedupKey: `node:${node.id}:${attempt}:failed`,
+          payload: { nodeType: node.type, attempt, errorCode, errorMessage },
+        });
 
         return {
           nodeId: node.id,

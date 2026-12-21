@@ -13,6 +13,7 @@ import {
 import { AppHttpException } from "../common/app-error";
 import { API_ENV_TOKEN, ApiEnv } from "../env";
 import { PrismaService } from "../prisma/prisma.service";
+import { ExecutionEventsService } from "../realtime/execution-events.service";
 import { RedisService } from "../redis/redis.service";
 import { WorkflowsService } from "../workflows/workflows.service";
 import {
@@ -59,6 +60,7 @@ export class ExecutionsService implements OnModuleDestroy {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(RedisService) private readonly redis: RedisService,
     @Inject(WorkflowsService) private readonly workflows: WorkflowsService,
+    @Inject(ExecutionEventsService) private readonly events: ExecutionEventsService,
     @Inject(API_ENV_TOKEN) private readonly env: ApiEnv,
   ) {
     const opts = {
@@ -168,9 +170,23 @@ export class ExecutionsService implements OnModuleDestroy {
 
   /**
    * Enqueues an already-persisted QUEUED WorkflowExecution onto the Phase 4 BullMQ pipeline.
-   * Reused by manual, webhook, and scheduled triggers so there is strictly one queue/pipeline.
+   * Reused by manual and webhook triggers so lifecycle events (EXECUTION_CREATED ->
+   * EXECUTION_QUEUED, or EXECUTION_FAILED on queue outage) stay uniform across entry points.
    */
   async enqueueExecutionJob(jobPayload: ExecutionJobPayload, jobId?: string): Promise<string> {
+    await this.events.publish({
+      executionId: jobPayload.executionId,
+      workspaceId: jobPayload.workspaceId,
+      workflowId: jobPayload.workflowId,
+      workflowVersionId: jobPayload.workflowVersionId,
+      eventType: "EXECUTION_CREATED",
+      dedupKey: "exec:created",
+      payload: {
+        triggerType: jobPayload.triggerType,
+        ...(jobPayload.triggerId ? { triggerId: jobPayload.triggerId } : {}),
+      },
+    });
+
     try {
       const job = await this.executionQueue.add("execute", jobPayload, {
         jobId: jobId ?? `exec-${jobPayload.executionId}`,
@@ -185,6 +201,19 @@ export class ExecutionsService implements OnModuleDestroy {
         where: { id: jobPayload.executionId },
         data: { queueJobId: resolvedJobId },
       });
+      await this.events.publish({
+        executionId: jobPayload.executionId,
+        workspaceId: jobPayload.workspaceId,
+        workflowId: jobPayload.workflowId,
+        workflowVersionId: jobPayload.workflowVersionId,
+        eventType: "EXECUTION_QUEUED",
+        dedupKey: "exec:queued",
+        payload: {
+          queueJobId: resolvedJobId,
+          triggerType: jobPayload.triggerType,
+          ...(jobPayload.triggerId ? { triggerId: jobPayload.triggerId } : {}),
+        },
+      });
       return resolvedJobId;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Queue unavailable";
@@ -198,6 +227,18 @@ export class ExecutionsService implements OnModuleDestroy {
           errorCode: "QUEUE_UNAVAILABLE",
           errorMessage: "Failed to enqueue execution job.",
           finishedAt: new Date(),
+        },
+      });
+      await this.events.publish({
+        executionId: jobPayload.executionId,
+        workspaceId: jobPayload.workspaceId,
+        workflowId: jobPayload.workflowId,
+        workflowVersionId: jobPayload.workflowVersionId,
+        eventType: "EXECUTION_FAILED",
+        dedupKey: "exec:failed",
+        payload: {
+          errorCode: "QUEUE_UNAVAILABLE",
+          errorMessage: "Failed to enqueue execution job.",
         },
       });
       throw new AppHttpException(
@@ -218,6 +259,14 @@ export class ExecutionsService implements OnModuleDestroy {
         ...(workflowId ? { workflowId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.triggerType ? { triggerType: query.triggerType } : {}),
+        ...(query.from || query.to
+          ? {
+              queuedAt: {
+                ...(query.from ? { gte: new Date(query.from) } : {}),
+                ...(query.to ? { lte: new Date(query.to) } : {}),
+              },
+            }
+          : {}),
         ...(cursorPayload
           ? {
               OR: [
@@ -299,7 +348,8 @@ export class ExecutionsService implements OnModuleDestroy {
       );
     }
 
-    return execution;
+    const progress = await this.events.getProgress(workspaceId, executionId);
+    return { ...execution, progress };
   }
 
   async getNodeExecutionDetails(workspaceId: string, executionId: string, nodeId: string) {
@@ -403,7 +453,14 @@ export class ExecutionsService implements OnModuleDestroy {
   async cancel(workspaceId: string, executionId: string, userId: string) {
     const existing = await this.prisma.workflowExecution.findFirst({
       where: { id: executionId, workspaceId },
-      select: { id: true, status: true, startedAt: true, queuedAt: true },
+      select: {
+        id: true,
+        workflowId: true,
+        workflowVersionId: true,
+        status: true,
+        startedAt: true,
+        queuedAt: true,
+      },
     });
 
     if (!existing) {
@@ -458,6 +515,15 @@ export class ExecutionsService implements OnModuleDestroy {
         } catch {
           // Safe to ignore; worker checks DB status before running.
         }
+        await this.events.publish({
+          executionId,
+          workspaceId,
+          workflowId: existing.workflowId,
+          workflowVersionId: existing.workflowVersionId,
+          eventType: "EXECUTION_CANCELLED",
+          dedupKey: "exec:cancelled",
+          payload: { cancelledById: userId, previousStatus: existing.status },
+        });
         return {
           executionId,
           status: "CANCELLED",

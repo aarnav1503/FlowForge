@@ -19,7 +19,9 @@
     "@nestjs/common": "^11.0.11",
     "@nestjs/core": "^11.0.11",
     "@nestjs/platform-express": "^11.0.11",
+    "@nestjs/platform-socket.io": "11.0.0",
     "@nestjs/swagger": "^11.0.0",
+    "@nestjs/websockets": "11.0.0",
     "@prisma/client": "^6.4.1",
     "argon2": "^0.45.3",
     "bullmq": "5.43.0",
@@ -30,6 +32,7 @@
     "jsonwebtoken": "^9.0.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "socket.io": "4.8.1",
     "zod": "^3.24.2"
   },
   "devDependencies": {
@@ -40,6 +43,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/supertest": "^6.0.2",
     "prisma": "^6.4.1",
+    "socket.io-client": "4.8.1",
     "supertest": "^7.0.0"
   }
 }

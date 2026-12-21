@@ -61,6 +61,25 @@ enum WebhookDeliveryStatus {
   REJECTED
 }
 
+enum ExecutionEventType {
+  EXECUTION_CREATED
+  EXECUTION_QUEUED
+  EXECUTION_STARTED
+  EXECUTION_WAITING
+  EXECUTION_RESUMED
+  EXECUTION_PROGRESS
+  EXECUTION_COMPLETED
+  EXECUTION_FAILED
+  EXECUTION_CANCELLED
+  NODE_STARTED
+  NODE_WAITING
+  NODE_RETRY_SCHEDULED
+  NODE_COMPLETED
+  NODE_FAILED
+  NODE_SKIPPED
+  NODE_CANCELLED
+}
+
 enum ExecutionStatus {
   QUEUED
   RUNNING
@@ -139,6 +158,7 @@ model Workspace {
   executions        WorkflowExecution[]
   triggers          Trigger[]
   webhookDeliveries WebhookDelivery[]
+  executionEvents   ExecutionEvent[]
 
   @@map("workspaces")
 }
@@ -237,6 +257,7 @@ model WorkflowExecution {
   triggeredById     String?              @map("triggered_by_id") @db.Uuid
   correlationId     String               @map("correlation_id") @db.VarChar(64)
   lastSequence      Int                  @default(0) @map("last_sequence")
+  lastEventSequence Int                  @default(0) @map("last_event_sequence")
   queuedAt          DateTime             @default(now()) @map("queued_at") @db.Timestamptz(6)
   startedAt         DateTime?            @map("started_at") @db.Timestamptz(6)
   finishedAt        DateTime?            @map("finished_at") @db.Timestamptz(6)
@@ -249,6 +270,7 @@ model WorkflowExecution {
   trigger           Trigger?          @relation(fields: [triggerId], references: [id], onDelete: SetNull)
   nodeExecutions    NodeExecution[]
   logs              ExecutionLog[]
+  events            ExecutionEvent[]
   webhookDeliveries WebhookDelivery[]
 
   @@unique([triggerId, scheduledFor])
@@ -281,6 +303,7 @@ model NodeExecution {
 
   execution WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
   logs      ExecutionLog[]
+  events    ExecutionEvent[]
 
   @@unique([executionId, nodeId, attempt])
   @@index([executionId, startedAt(sort: Asc)])
@@ -370,4 +393,31 @@ model WebhookDelivery {
   @@index([triggerId, receivedAt(sort: Desc)])
   @@index([workspaceId, receivedAt(sort: Desc)])
   @@map("webhook_deliveries")
+}
+
+model ExecutionEvent {
+  id                String             @id @default(uuid()) @db.Uuid
+  executionId       String             @map("execution_id") @db.Uuid
+  workspaceId       String             @map("workspace_id") @db.Uuid
+  workflowId        String             @map("workflow_id") @db.Uuid
+  workflowVersionId String             @map("workflow_version_id") @db.Uuid
+  nodeExecutionId   String?            @map("node_execution_id") @db.Uuid
+  nodeId            String?            @map("node_id") @db.VarChar(64)
+  eventType         ExecutionEventType @map("event_type")
+  sequence          Int
+  dedupKey          String?            @map("dedup_key") @db.VarChar(160)
+  payload           Json               @db.JsonB
+  publishedAt       DateTime?          @map("published_at") @db.Timestamptz(6)
+  timestamp         DateTime           @default(now()) @db.Timestamptz(6)
+
+  execution     WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  nodeExecution NodeExecution?    @relation(fields: [nodeExecutionId], references: [id], onDelete: Cascade)
+
+  @@unique([executionId, sequence])
+  @@unique([executionId, dedupKey])
+  @@index([executionId, sequence(sort: Asc)])
+  @@index([workspaceId, timestamp(sort: Desc)])
+  @@index([workflowId, timestamp(sort: Desc)])
+  @@map("execution_events")
 }

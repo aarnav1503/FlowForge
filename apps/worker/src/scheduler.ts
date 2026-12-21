@@ -5,6 +5,7 @@ import {
   redactSensitiveValue,
   type ExecutionJobPayload,
 } from "@flowforge/shared";
+import type { ExecutionEventPublisher } from "./event-publisher.js";
 
 export interface ScheduleConfig {
   cronExpression: string;
@@ -16,6 +17,7 @@ export interface ScheduleConfig {
 export interface ScheduledDispatcherOptions {
   prisma: PrismaClient;
   enqueueExecution: (payload: ExecutionJobPayload, jobId: string) => Promise<string | void>;
+  eventPublisher?: ExecutionEventPublisher;
   batchSize?: number;
   /** Consider a schedule "missed" if now exceeds nextRunAt by more than graceMs (default 120s). */
   missedGraceMs?: number;
@@ -46,12 +48,14 @@ interface DueTriggerRow {
 export class ScheduledTriggerDispatcher {
   private readonly prisma: PrismaClient;
   private readonly enqueueExecution: ScheduledDispatcherOptions["enqueueExecution"];
+  private readonly eventPublisher?: ExecutionEventPublisher;
   private readonly batchSize: number;
   private readonly missedGraceMs: number;
 
   constructor(options: ScheduledDispatcherOptions) {
     this.prisma = options.prisma;
     this.enqueueExecution = options.enqueueExecution;
+    this.eventPublisher = options.eventPublisher;
     this.batchSize = options.batchSize ?? 20;
     this.missedGraceMs = options.missedGraceMs ?? 120_000;
   }
@@ -185,12 +189,41 @@ export class ScheduledTriggerDispatcher {
     });
 
     for (const item of jobsToEnqueue) {
+      if (this.eventPublisher) {
+        await this.eventPublisher.publish({
+          executionId: item.payload.executionId,
+          workspaceId: item.payload.workspaceId,
+          workflowId: item.payload.workflowId,
+          workflowVersionId: item.payload.workflowVersionId,
+          eventType: "EXECUTION_CREATED",
+          dedupKey: "exec:created",
+          payload: {
+            triggerType: item.payload.triggerType,
+            triggerId: item.triggerId,
+          },
+        });
+      }
       try {
         const jobId = await this.enqueueExecution(item.payload, item.jobId);
         if (jobId) {
           await this.prisma.workflowExecution.update({
             where: { id: item.payload.executionId },
             data: { queueJobId: String(jobId) },
+          });
+        }
+        if (this.eventPublisher) {
+          await this.eventPublisher.publish({
+            executionId: item.payload.executionId,
+            workspaceId: item.payload.workspaceId,
+            workflowId: item.payload.workflowId,
+            workflowVersionId: item.payload.workflowVersionId,
+            eventType: "EXECUTION_QUEUED",
+            dedupKey: "exec:queued",
+            payload: {
+              queueJobId: jobId ? String(jobId) : null,
+              triggerType: item.payload.triggerType,
+              triggerId: item.triggerId,
+            },
           });
         }
         summary.enqueued += 1;
@@ -205,6 +238,20 @@ export class ScheduledTriggerDispatcher {
             finishedAt: new Date(),
           },
         });
+        if (this.eventPublisher) {
+          await this.eventPublisher.publish({
+            executionId: item.payload.executionId,
+            workspaceId: item.payload.workspaceId,
+            workflowId: item.payload.workflowId,
+            workflowVersionId: item.payload.workflowVersionId,
+            eventType: "EXECUTION_FAILED",
+            dedupKey: "exec:failed",
+            payload: {
+              errorCode: "QUEUE_UNAVAILABLE",
+              errorMessage: "Failed to enqueue scheduled execution.",
+            },
+          });
+        }
         await this.prisma.trigger.update({
           where: { id: item.triggerId },
           data: { lastFailureAt: new Date(), lastErrorCode: "QUEUE_UNAVAILABLE" },

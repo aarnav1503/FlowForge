@@ -23,10 +23,12 @@ import {
 } from "../workspaces/workspace-context.service";
 import {
   executeWorkflowSchema,
+  listExecutionEventsQuerySchema,
   listExecutionLogsQuerySchema,
   listExecutionsQuerySchema,
 } from "./executions.dto";
 import { ExecutionsService } from "./executions.service";
+import { ExecutionEventsService } from "../realtime/execution-events.service";
 
 @ApiTags("executions")
 @ApiBearerAuth()
@@ -41,6 +43,7 @@ export class ExecutionsController {
   constructor(
     @Inject(ExecutionsService) private readonly executionsService: ExecutionsService,
     @Inject(WorkspaceContextService) private readonly workspaceContext: WorkspaceContextService,
+    @Inject(ExecutionEventsService) private readonly eventsService: ExecutionEventsService,
   ) {}
 
   @Post("workflows/:id/execute")
@@ -129,6 +132,32 @@ export class ExecutionsController {
     const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "VIEWER");
     const dto = parseWithZod(listExecutionLogsQuerySchema, query);
     return this.executionsService.getLogs(ctx.workspaceId, executionId, dto);
+  }
+
+  @Get("executions/:id/events")
+  @ApiOperation({ summary: "Retrieve ordered durable execution event timeline (cursor replay)" })
+  async getEvents(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers(WORKSPACE_ID_HEADER) workspaceHeader: string | undefined,
+    @Param("id") id: string,
+    @Query() query: unknown,
+  ) {
+    const executionId = parseWithZod(uuidParamSchema, id);
+    const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "VIEWER");
+    const dto = parseWithZod(listExecutionEventsQuerySchema, query);
+    return this.eventsService.listEvents(ctx.workspaceId, executionId, dto);
+  }
+
+  @Get("executions/:id/progress")
+  @ApiOperation({ summary: "Get exact node-state execution progress summary" })
+  async getProgress(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers(WORKSPACE_ID_HEADER) workspaceHeader: string | undefined,
+    @Param("id") id: string,
+  ) {
+    const executionId = parseWithZod(uuidParamSchema, id);
+    const ctx = await this.workspaceContext.resolve(user.id, workspaceHeader, "VIEWER");
+    return this.eventsService.getProgress(ctx.workspaceId, executionId);
   }
 
   @Post("executions/:id/cancel")

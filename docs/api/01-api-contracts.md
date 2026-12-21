@@ -121,9 +121,12 @@ Legend: **[PLAN]** = explicitly listed in `PLAN.md` §14; **[ADDED]** = added in
 | [PLAN] | POST | `/workflows/:id/execute` | User | Atomically auto-snapshot (`AUTO_SNAPSHOT_ON_EXECUTE`) & enqueue live execution (`triggerInput?`, `triggerType?`, `idempotencyKey?`) -> `202 Accepted` |
 | [ADDED] | GET | `/workflows/:id/executions` | User | List executions for workflow (filter by `status`, `triggerType`, cursor paginated) |
 | [ADDED] | GET | `/executions` | User | List workspace executions (filter by `workflowId`, `status`, `triggerType`, cursor paginated) |
-| [PLAN] | GET | `/executions/:id` | User | Execution details + ordered `nodeExecutions` |
+| [PLAN] | GET | `/executions/:id` | User | Execution details + ordered `nodeExecutions` + exact `progress` summary |
+| [ADDED] | GET | `/executions/:id/events` | User | Ordered durable execution event timeline (`?afterSeq=<n>&eventType=<type>&nodeId=<id>&limit=<n>`) |
+| [ADDED] | GET | `/executions/:id/progress` | User | Exact node counts (`totalNodes`, `completedNodes`, `failedNodes`, `skippedNodes`, `waitingNodes`, `runningNodes`, `pendingNodes`, `cancelledNodes`) |
 | [ADDED] | GET | `/executions/:id/nodes/:nodeId` | User | All attempts for a single node inside an execution |
 | [PLAN] | GET | `/executions/:id/logs` | User | Structured redacted logs (`?afterSeq=<n>&level=<lvl>&nodeId=<id>&limit=<n>`) |
+| [ADDED] | GET | `/health/workers` | User | Authenticated worker heartbeat health snapshots (`HEALTHY` / `SHUTTING_DOWN` / `STALE`) |
 | [ADDED] | POST | `/executions/:id/cancel` | User | Cancel queued/waiting execution (`CANCELLED`) or request cooperative abort on running execution (`409` on terminal) |
 
 ### 2.5 Credentials Vault

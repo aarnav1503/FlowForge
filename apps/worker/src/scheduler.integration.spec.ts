@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import type { ExecutionJobPayload } from "@flowforge/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ExecutionEventPublisher } from "./event-publisher.js";
 import { ScheduledTriggerDispatcher } from "./scheduler.js";
 
 dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
@@ -63,6 +64,7 @@ describe("Phase 5 ScheduledTriggerDispatcher (Worker Integration vs PostgreSQL)"
 
   afterAll(async () => {
     if (workspaceId) {
+      await prisma.executionEvent.deleteMany({ where: { workspaceId } });
       await prisma.executionLog.deleteMany({ where: { execution: { workspaceId } } });
       await prisma.nodeExecution.deleteMany({ where: { execution: { workspaceId } } });
       await prisma.workflowExecution.deleteMany({ where: { workspaceId } });
@@ -137,8 +139,10 @@ describe("Phase 5 ScheduledTriggerDispatcher (Worker Integration vs PostgreSQL)"
       },
     });
 
+    const eventPublisher = new ExecutionEventPublisher({ prisma });
     const dispatcher = new ScheduledTriggerDispatcher({
       prisma,
+      eventPublisher,
       enqueueExecution: async (payload, jobId) => {
         enqueued.push({ payload, jobId });
         return jobId;
@@ -155,6 +159,15 @@ describe("Phase 5 ScheduledTriggerDispatcher (Worker Integration vs PostgreSQL)"
     expect(enqueued.filter((e) => e.payload.triggerId === dueTrigger.id)).toHaveLength(1);
     expect(enqueued.filter((e) => e.payload.triggerId === missedOnceTrigger.id)).toHaveLength(1);
     expect(enqueued.some((e) => e.payload.triggerId === missedSkipTrigger.id)).toBe(false);
+
+    // Verify lifecycle event consistency: scheduled executions emit EXECUTION_CREATED -> EXECUTION_QUEUED.
+    for (const item of enqueued) {
+      const evts = await prisma.executionEvent.findMany({
+        where: { executionId: item.payload.executionId },
+        orderBy: { sequence: "asc" },
+      });
+      expect(evts.map((e) => e.eventType)).toEqual(["EXECUTION_CREATED", "EXECUTION_QUEUED"]);
+    }
 
     // Every advanced nextRunAt is strictly in the future (> now).
     for (const id of [dueTrigger.id, missedSkipTrigger.id, missedOnceTrigger.id]) {

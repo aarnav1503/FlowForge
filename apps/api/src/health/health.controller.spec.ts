@@ -4,7 +4,9 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HealthController } from "./health.controller";
+import { AuthGuard } from "../auth/auth.guard";
 import { PrismaService } from "../prisma/prisma.service";
+import { WorkerHealthService } from "../realtime/worker-health.service";
 import { RedisService } from "../redis/redis.service";
 
 describe("HealthController", () => {
@@ -15,6 +17,10 @@ describe("HealthController", () => {
   const redisMock = {
     checkHealth: vi.fn<() => Promise<{ status: "up" | "down"; error?: string }>>(),
   };
+  const workerHealthMock = {
+    getPublicSummary: vi.fn(async () => ({ status: "up" as const, activeCount: 1 })),
+    listWorkers: vi.fn(async () => []),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -22,8 +28,12 @@ describe("HealthController", () => {
       providers: [
         { provide: PrismaService, useValue: prismaMock },
         { provide: RedisService, useValue: redisMock },
+        { provide: WorkerHealthService, useValue: workerHealthMock },
       ],
-    }).compile();
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix("api/v1");

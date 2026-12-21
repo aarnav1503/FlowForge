@@ -8,8 +8,10 @@ import {
   type ExecutionResumeJobPayload,
 } from "@flowforge/shared";
 import { getWorkerEnv } from "./env.js";
+import { ExecutionEventPublisher } from "./event-publisher.js";
 import { DagExecutionEngine } from "./execution-engine.js";
 import { createWorkerHealthServer } from "./health.js";
+import { WorkerHeartbeatReporter } from "./heartbeat.js";
 import { ScheduledTriggerDispatcher } from "./scheduler.js";
 
 /**
@@ -50,9 +52,22 @@ async function start(): Promise<void> {
     prefix: env.WORKER_QUEUE_PREFIX,
   });
 
+  let activeJobs = 0;
+
+  const eventPublisher = new ExecutionEventPublisher({
+    prisma,
+    publishToBus: async (channel, message) => {
+      if (connection.status === "wait") {
+        await connection.connect();
+      }
+      await connection.publish(channel, message);
+    },
+  });
+
   const scheduler = new ScheduledTriggerDispatcher({
     prisma,
     batchSize: env.SCHEDULER_BATCH_SIZE,
+    eventPublisher,
     enqueueExecution: async (payload, jobId) => {
       const job = await executionQueue.add("execute", payload, {
         jobId,
@@ -65,10 +80,20 @@ async function start(): Promise<void> {
     },
   });
 
+  const heartbeat = new WorkerHeartbeatReporter({
+    client: connection,
+    workerId: env.WORKER_ID,
+    concurrency: env.WORKER_CONCURRENCY,
+    queues: [QUEUE_NAMES.workflowExecution, QUEUE_NAMES.workflowResume],
+    ttlSeconds: env.WORKER_HEARTBEAT_TTL_SECONDS,
+    getActiveJobs: () => activeJobs,
+  });
+
   const engine = new DagExecutionEngine({
     prisma,
     workerId: env.WORKER_ID,
     maxNodeConcurrency: env.WORKER_MAX_NODE_CONCURRENCY,
+    eventPublisher,
     isCancelFlagSet: async (executionId) => {
       if (connection.status !== "ready") return false;
       const val = await connection.get(executionCancelFlagKey(executionId));
@@ -109,7 +134,12 @@ async function start(): Promise<void> {
         executionWorker = new Worker<ExecutionJobPayload>(
           QUEUE_NAMES.workflowExecution,
           async (job) => {
-            await engine.execute(job.data);
+            activeJobs += 1;
+            try {
+              await engine.execute(job.data);
+            } finally {
+              activeJobs = Math.max(0, activeJobs - 1);
+            }
           },
           {
             connection,
@@ -124,10 +154,15 @@ async function start(): Promise<void> {
         resumeWorker = new Worker<ExecutionResumeJobPayload>(
           QUEUE_NAMES.workflowResume,
           async (job) => {
-            await engine.execute(job.data, {
-              resumeNodeId: job.data.resumeNodeId,
-              resumeAttempt: job.data.resumeAttempt,
-            });
+            activeJobs += 1;
+            try {
+              await engine.execute(job.data, {
+                resumeNodeId: job.data.resumeNodeId,
+                resumeAttempt: job.data.resumeAttempt,
+              });
+            } finally {
+              activeJobs = Math.max(0, activeJobs - 1);
+            }
           },
           {
             connection,
@@ -168,6 +203,20 @@ async function start(): Promise<void> {
 
   await initBullMQ();
 
+  const reportHeartbeatSafe = async () => {
+    try {
+      if (connection.status === "ready") {
+        await heartbeat.report();
+      }
+    } catch (err) {
+      console.warn(
+        `[worker:${env.WORKER_ID}] Heartbeat error: ${err instanceof Error ? err.message : "unknown"}`,
+      );
+    }
+  };
+  await reportHeartbeatSafe();
+  const heartbeatTimer = setInterval(() => void reportHeartbeatSafe(), env.WORKER_HEARTBEAT_INTERVAL_MS);
+
   let schedulerBusy = false;
   const schedulerTimer = setInterval(() => {
     if (schedulerBusy || !workerInitialized) return;
@@ -184,9 +233,32 @@ async function start(): Promise<void> {
       });
   }, env.SCHEDULER_POLL_INTERVAL_MS);
 
+  let republishBusy = false;
+  const republishTimer = setInterval(() => {
+    if (republishBusy || connection.status !== "ready") return;
+    republishBusy = true;
+    void eventPublisher
+      .republishUnpublished({ limit: 50, minAgeMs: 2_000 })
+      .catch(() => {
+        // Non-fatal; logged inside republishUnpublished.
+      })
+      .finally(() => {
+        republishBusy = false;
+      });
+  }, 15_000);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`[worker:${env.WORKER_ID}] Received ${signal}, shutting down gracefully...`);
     clearInterval(schedulerTimer);
+    clearInterval(heartbeatTimer);
+    clearInterval(republishTimer);
+    try {
+      if (connection.status === "ready") {
+        await heartbeat.markShuttingDown();
+      }
+    } catch {
+      // Best-effort during shutdown.
+    }
     await new Promise<void>((resolve) => healthServer.close(() => resolve()));
     if (executionWorker) await executionWorker.close();
     if (resumeWorker) await resumeWorker.close();

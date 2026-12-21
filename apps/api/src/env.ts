@@ -38,6 +38,7 @@ export const apiEnvSchema = baseNodeEnvSchema
       .max(10 * 1024 * 1024)
       .default(1024 * 1024),
     WEBHOOK_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(10_000).default(120),
+    WORKER_STALE_THRESHOLD_MS: z.coerce.number().int().min(2000).max(300_000).default(15_000),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.JWT_ACCESS_SECRET) {

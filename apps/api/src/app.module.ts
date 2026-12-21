@@ -9,6 +9,7 @@ import { ExecutionsModule } from "./executions/executions.module";
 import { HealthModule } from "./health/health.module";
 import { NodesModule } from "./nodes/nodes.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { RealtimeModule } from "./realtime/realtime.module";
 import { RedisModule } from "./redis/redis.module";
 import { TriggersModule } from "./triggers/triggers.module";
 import { WorkflowsModule } from "./workflows/workflows.module";
@@ -31,6 +32,7 @@ class ConfigModule {}
     ConfigModule,
     PrismaModule,
     RedisModule,
+    RealtimeModule,
     AuthModule,
     WorkspacesModule,
     HealthModule,

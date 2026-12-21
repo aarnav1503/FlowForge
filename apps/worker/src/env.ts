@@ -23,6 +23,8 @@ export const workerEnvSchema = baseNodeEnvSchema.merge(redisEnvSchema).extend({
   WORKER_QUEUE_PREFIX: z.string().min(1).default("flowforge"),
   SCHEDULER_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(10_000),
   SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
+  WORKER_HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(1000).max(60_000).default(5_000),
+  WORKER_HEARTBEAT_TTL_SECONDS: z.coerce.number().int().min(5).max(300).default(30),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

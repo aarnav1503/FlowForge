@@ -82,6 +82,7 @@ describe("Phase 5 Triggers & Webhooks API (Integration)", () => {
   afterAll(async () => {
     const wsIds = [workspaceAId, workspaceBId].filter(Boolean);
     if (wsIds.length > 0) {
+      await prisma.executionEvent.deleteMany({ where: { workspaceId: { in: wsIds } } });
       await prisma.webhookDelivery.deleteMany({ where: { workspaceId: { in: wsIds } } });
       await prisma.executionLog.deleteMany({ where: { execution: { workspaceId: { in: wsIds } } } });
       await prisma.nodeExecution.deleteMany({ where: { execution: { workspaceId: { in: wsIds } } } });
@@ -229,6 +230,13 @@ describe("Phase 5 Triggers & Webhooks API (Integration)", () => {
       .set("x-flowforge-signature", computeHmacSignature(newSecret, ts2, payload))
       .send(payload);
     expect(newAfterRotate.status).toBe(202);
+
+    // Verify webhook execution emits consistent EXECUTION_CREATED -> EXECUTION_QUEUED lifecycle events.
+    const whEvents = await prisma.executionEvent.findMany({
+      where: { executionId: newAfterRotate.body.executionId },
+      orderBy: { sequence: "asc" },
+    });
+    expect(whEvents.map((e) => e.eventType)).toEqual(["EXECUTION_CREATED", "EXECUTION_QUEUED"]);
 
     // Deliveries endpoint redacts signature/auth headers.
     const deliveries = await request(app.getHttpServer())
