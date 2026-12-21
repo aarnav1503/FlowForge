@@ -3,12 +3,17 @@ services:
     image: postgres:16-alpine
     container_name: flowforge-postgres
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-flowforge}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowforge_local_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-flowforge}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Bind to loopback by default to prevent accidental LAN/public exposure.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - flowforge_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,9 +26,14 @@ services:
     image: redis:7-alpine
     container_name: flowforge-redis
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 0.5
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      # Bind to loopback by default to prevent accidental LAN/public exposure.
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - flowforge_redisdata:/data
     healthcheck:

@@ -64,6 +64,46 @@ export function decryptSecret(envelope: EncryptedSecretEnvelope, rawKey: string)
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
 }
 
+/**
+ * Backward-compatible zero-downtime key-rotation decryption:
+ * tries `primaryKey` first, then each previous key in order.
+ */
+export function decryptSecretWithKeyring(
+  envelope: EncryptedSecretEnvelope,
+  primaryKey: string,
+  previousKeys: readonly string[] = [],
+): { plaintext: string; usedKeyIndex: number } {
+  const candidates = [primaryKey, ...previousKeys].filter((k) => k && k.trim().length > 0);
+  let lastError: unknown;
+  for (let i = 0; i < candidates.length; i += 1) {
+    try {
+      return {
+        plaintext: decryptSecret(envelope, candidates[i]!),
+        usedKeyIndex: i,
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError instanceof Error
+    ? new Error("Failed to decrypt secret with configured keyring.")
+    : new Error("Failed to decrypt secret with configured keyring.");
+}
+
+/**
+ * Re-encrypts an existing secret envelope under `newPrimaryKey` with `newKeyVersion`.
+ */
+export function reEncryptSecretEnvelope(
+  envelope: EncryptedSecretEnvelope,
+  oldPrimaryKey: string,
+  oldPreviousKeys: readonly string[],
+  newPrimaryKey: string,
+  newKeyVersion: number,
+): EncryptedSecretEnvelope {
+  const { plaintext } = decryptSecretWithKeyring(envelope, oldPrimaryKey, oldPreviousKeys);
+  return encryptSecret(plaintext, newPrimaryKey, newKeyVersion);
+}
+
 export function computeHmacSignature(
   secret: string,
   timestamp: string,

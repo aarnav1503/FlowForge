@@ -10,7 +10,8 @@
     "test": "vitest run",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
     "prisma:validate": "node -e \"require('dotenv').config({path:'../../.env'}); const {execSync}=require('node:child_process'); execSync('npx prisma validate --schema=prisma/schema.prisma',{stdio:'inherit'});\"",
-    "prisma:migrate:deploy": "node -e \"require('dotenv').config({path:'../../.env'}); const {execSync}=require('node:child_process'); execSync('npx prisma migrate deploy --schema=prisma/schema.prisma',{stdio:'inherit'});\""
+    "prisma:migrate:deploy": "node -e \"require('dotenv').config({path:'../../.env'}); const {execSync}=require('node:child_process'); execSync('npx prisma migrate deploy --schema=prisma/schema.prisma',{stdio:'inherit'});\"",
+    "secrets:rotate-webhooks": "node dist/scripts/rotate-webhook-secrets.cli.js"
   },
   "dependencies": {
     "@flowforge/node-sdk": "workspace:*",

@@ -25,7 +25,7 @@ import {
 } from "./triggers.dto";
 import {
   computeReplayDigest,
-  decryptSecret,
+  decryptSecretWithKeyring,
   encryptSecret,
   generateWebhookPathToken,
   generateWebhookSecret,
@@ -592,7 +592,7 @@ export class TriggersService {
       );
     }
 
-    const secret = decryptSecret(
+    const { plaintext: secret } = decryptSecretWithKeyring(
       {
         ciphertext: trigger.secretCiphertext,
         iv: trigger.secretIv,
@@ -601,6 +601,7 @@ export class TriggersService {
         hint: trigger.secretHint ?? "••••",
       },
       this.env.CREDENTIAL_ENCRYPTION_KEY,
+      this.env.CREDENTIAL_ENCRYPTION_KEY_PREVIOUS_LIST,
     );
 
     const deliveryIdRaw =

@@ -113,15 +113,15 @@ export function isBlockedIpAddress(rawIp: string): boolean {
     return blockedRanges.some(([base, prefix]) => inIpv4Cidr(ipInt, base, prefix));
   }
 
-  // IPv6 handling — normalize mapped IPv4 (::ffff:a.b.c.d or ::ffff:7f00:1).
+  // IPv6 handling — normalize mapped/compatible IPv4 (::ffff:a.b.c.d, 0:0:0:0:0:ffff:a.b.c.d, ::a.b.c.d, ::ffff:7f00:1).
   if (ip === "::" || ip === "::1") return true;
 
-  const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  const mappedDotted = /^(?:::|(?:0:){5}ffff:|::ffff:)(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (mappedDotted) {
     return isBlockedIpAddress(mappedDotted[1]!);
   }
 
-  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  const mappedHex = /^(?:(?:0:){5}ffff:|::ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
   if (mappedHex) {
     const hi = parseInt(mappedHex[1]!, 16);
     const lo = parseInt(mappedHex[2]!, 16);
@@ -242,7 +242,9 @@ function stripCrossOriginCredentials(headers: Record<string, string>): Record<st
       lower === "authorization" ||
       lower === "proxy-authorization" ||
       lower === "cookie" ||
-      lower === "x-api-key"
+      lower === "x-api-key" ||
+      lower === "x-auth-token" ||
+      lower === "private-token"
     ) {
       continue;
     }

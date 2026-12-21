@@ -20,7 +20,7 @@ export const loginSchema = z
 
 export const refreshSchema = z
   .object({
-    refreshToken: z.string().min(1).optional(),
+    refreshToken: z.string().min(1).max(256).optional(),
   })
   .strict()
   .optional();

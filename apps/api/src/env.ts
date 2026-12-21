@@ -30,6 +30,7 @@ export const apiEnvSchema = baseNodeEnvSchema
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
     CREDENTIAL_ENCRYPTION_KEY: z.string().min(32).optional(),
+    CREDENTIAL_ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
     WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     WEBHOOK_MAX_PAYLOAD_BYTES: z.coerce
       .number()
@@ -62,19 +63,65 @@ export const apiEnvSchema = baseNodeEnvSchema
     AI_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(120).default(10),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === "production" && !env.JWT_ACCESS_SECRET) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["JWT_ACCESS_SECRET"],
-        message: "JWT_ACCESS_SECRET is required in production.",
-      });
-    }
-    if (env.NODE_ENV === "production" && !env.CREDENTIAL_ENCRYPTION_KEY) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["CREDENTIAL_ENCRYPTION_KEY"],
-        message: "CREDENTIAL_ENCRYPTION_KEY is required in production.",
-      });
+    const isWeakOrPlaceholder = (value: string): boolean => {
+      const lower = value.toLowerCase();
+      if (
+        lower.includes("replace_with_") ||
+        lower.includes("changeme") ||
+        lower.includes("example") ||
+        lower.includes("placeholder")
+      ) {
+        return true;
+      }
+      // Reject trivial repeated-character secrets.
+      return new Set(value).size < 6;
+    };
+
+    if (env.NODE_ENV === "production") {
+      if (!env.JWT_ACCESS_SECRET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["JWT_ACCESS_SECRET"],
+          message: "JWT_ACCESS_SECRET is required in production.",
+        });
+      } else if (isWeakOrPlaceholder(env.JWT_ACCESS_SECRET)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["JWT_ACCESS_SECRET"],
+          message: "JWT_ACCESS_SECRET must not be a placeholder or weak value in production.",
+        });
+      }
+
+      if (!env.CREDENTIAL_ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["CREDENTIAL_ENCRYPTION_KEY"],
+          message: "CREDENTIAL_ENCRYPTION_KEY is required in production.",
+        });
+      } else if (isWeakOrPlaceholder(env.CREDENTIAL_ENCRYPTION_KEY)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["CREDENTIAL_ENCRYPTION_KEY"],
+          message: "CREDENTIAL_ENCRYPTION_KEY must not be a placeholder or weak value in production.",
+        });
+      }
+
+      if (env.AUTH_COOKIE_SECURE === false) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["AUTH_COOKIE_SECURE"],
+          message: "AUTH_COOKIE_SECURE cannot be false in production.",
+        });
+      }
+
+      const corsOrigins = env.API_CORS_ORIGINS.split(",").map((o) => o.trim());
+      if (corsOrigins.includes("*")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["API_CORS_ORIGINS"],
+          message: "Wildcard '*' is not allowed in API_CORS_ORIGINS in production.",
+        });
+      }
     }
   });
 
@@ -86,6 +133,7 @@ export type ApiEnv = Omit<
   AUTH_COOKIE_SECURE: boolean;
   JWT_SECRET_IS_EPHEMERAL: boolean;
   CREDENTIAL_ENCRYPTION_KEY: string;
+  CREDENTIAL_ENCRYPTION_KEY_PREVIOUS_LIST: string[];
   ENCRYPTION_KEY_IS_EPHEMERAL: boolean;
 };
 
@@ -103,6 +151,10 @@ export function getApiEnv(source: Record<string, string | undefined> = process.e
       JWT_SECRET_IS_EPHEMERAL: isEphemeral,
       CREDENTIAL_ENCRYPTION_KEY:
         parsed.CREDENTIAL_ENCRYPTION_KEY ?? randomBytes(32).toString("hex"),
+      CREDENTIAL_ENCRYPTION_KEY_PREVIOUS_LIST: (parsed.CREDENTIAL_ENCRYPTION_KEY_PREVIOUS ?? "")
+        .split(",")
+        .map((k) => k.trim())
+        .filter((k) => k.length >= 32),
       ENCRYPTION_KEY_IS_EPHEMERAL: isEncEphemeral,
       AUTH_COOKIE_SECURE: parsed.AUTH_COOKIE_SECURE ?? parsed.NODE_ENV === "production",
     };

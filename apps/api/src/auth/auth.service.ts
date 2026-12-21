@@ -40,6 +40,9 @@ function slugifyWorkspace(input: string): string {
   return `${base || "workspace"}-${suffix}`;
 }
 
+const JWT_ISSUER = "flowforge-api";
+const JWT_AUDIENCE = "flowforge-client";
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -64,6 +67,8 @@ export class AuthService {
     return jwt.sign(payload, this.env.JWT_ACCESS_SECRET, {
       expiresIn: this.env.JWT_ACCESS_TTL_SECONDS,
       algorithm: "HS256",
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
     });
   }
 
@@ -71,6 +76,8 @@ export class AuthService {
     try {
       const decoded = jwt.verify(token, this.env.JWT_ACCESS_SECRET, {
         algorithms: ["HS256"],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
       });
       if (
         !decoded ||

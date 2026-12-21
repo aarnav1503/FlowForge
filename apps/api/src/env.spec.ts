@@ -42,12 +42,55 @@ describe("api environment validation", () => {
     const prod = getApiEnv({
       ...baseEnv,
       NODE_ENV: "production",
-      JWT_ACCESS_SECRET: "a".repeat(48),
-      CREDENTIAL_ENCRYPTION_KEY: "b".repeat(64),
+      JWT_ACCESS_SECRET: "k9LmN2pQ5rS8tV1wX4yZ7aB0cD3eF6gH9jK2mN5pQ8rS1tV4",
+      CREDENTIAL_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     });
     const dev = getApiEnv({ ...baseEnv, NODE_ENV: "development" });
     expect(prod.AUTH_COOKIE_SECURE).toBe(true);
     expect(dev.AUTH_COOKIE_SECURE).toBe(false);
+  });
+
+  it("rejects placeholder/weak secrets, insecure cookies, and wildcard CORS in production", () => {
+    const strongJwt = "k9LmN2pQ5rS8tV1wX4yZ7aB0cD3eF6gH9jK2mN5pQ8rS1tV4";
+    const strongEnc = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    expect(() =>
+      getApiEnv({
+        ...baseEnv,
+        NODE_ENV: "production",
+        JWT_ACCESS_SECRET: "replace_with_at_least_32_random_characters_in_local_env",
+        CREDENTIAL_ENCRYPTION_KEY: strongEnc,
+      }),
+    ).toThrow(/placeholder|weak/i);
+
+    expect(() =>
+      getApiEnv({
+        ...baseEnv,
+        NODE_ENV: "production",
+        JWT_ACCESS_SECRET: "a".repeat(48),
+        CREDENTIAL_ENCRYPTION_KEY: strongEnc,
+      }),
+    ).toThrow(/placeholder|weak/i);
+
+    expect(() =>
+      getApiEnv({
+        ...baseEnv,
+        NODE_ENV: "production",
+        JWT_ACCESS_SECRET: strongJwt,
+        CREDENTIAL_ENCRYPTION_KEY: strongEnc,
+        AUTH_COOKIE_SECURE: "false",
+      }),
+    ).toThrow(/AUTH_COOKIE_SECURE/);
+
+    expect(() =>
+      getApiEnv({
+        ...baseEnv,
+        NODE_ENV: "production",
+        JWT_ACCESS_SECRET: strongJwt,
+        CREDENTIAL_ENCRYPTION_KEY: strongEnc,
+        API_CORS_ORIGINS: "*",
+      }),
+    ).toThrow(/Wildcard/);
   });
 
   it("fails fast in production when CREDENTIAL_ENCRYPTION_KEY is missing", () => {
@@ -55,7 +98,7 @@ describe("api environment validation", () => {
       getApiEnv({
         ...baseEnv,
         NODE_ENV: "production",
-        JWT_ACCESS_SECRET: "a".repeat(48),
+        JWT_ACCESS_SECRET: "k9LmN2pQ5rS8tV1wX4yZ7aB0cD3eF6gH9jK2mN5pQ8rS1tV4",
       }),
     ).toThrow(/CREDENTIAL_ENCRYPTION_KEY/);
   });
