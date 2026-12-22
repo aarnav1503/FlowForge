@@ -30,8 +30,10 @@ async function bootstrap(): Promise<void> {
   if (env.NODE_ENV !== "production") {
     const swaggerConfig = new DocumentBuilder()
       .setTitle(`${APP_NAME} API`)
-      .setDescription("Phase 2 REST API — Auth, Workspaces, Workflows, Validation & Immutable Versions")
-      .setVersion("0.2.0")
+      .setDescription(
+        "FlowForge REST API — Auth, Workspaces, Workflows, Node Registry, Executions, Triggers, Simulations, AI Generation, Self-Healing & Version Control",
+      )
+      .setVersion("0.1.0")
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);

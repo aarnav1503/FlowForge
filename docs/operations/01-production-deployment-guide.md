@@ -23,13 +23,15 @@ Generate unique CSPRNG secrets outside the repository (never commit `.env`):
 ## 3. Container Build & Deployment Sequence
 1. Build API image from repo root: `docker build -f apps/api/Dockerfile -t flowforge-api:<tag> .`
 2. Build Worker image from repo root: `docker build -f apps/worker/Dockerfile -t flowforge-worker:<tag> .`
-3. Run additive database migrations **once** before rolling containers:
+3. Build Web SPA image from repo root: `docker build -f apps/web/Dockerfile --build-arg VITE_API_BASE_URL=https://<api-origin>/api/v1 -t flowforge-web:<tag> .`
+4. Run additive database migrations **once** before rolling containers:
    `pnpm --filter @flowforge/api exec prisma migrate deploy`
-4. Start API (`3001`) behind reverse proxy; wait for `GET /api/v1/health/ready` (`200`).
-5. Start Worker (`3002`, internal only — **never expose publicly**); verify `GET /api/v1/health/workers` (authenticated) reports `HEALTHY`.
-6. Assign a unique `WORKER_ID` per worker replica.
+5. Start API (`3001`) behind reverse proxy; wait for `GET /api/v1/health/ready` (`200`).
+6. Start Worker (`3002`, internal only — **never expose publicly**); verify `GET /api/v1/health/workers` (authenticated) reports `HEALTHY`.
+7. Start Web SPA (`8080`, internal behind reverse proxy; health check `/healthz`).
+8. Assign a unique `WORKER_ID` per worker replica.
 
 ## 4. Operator Prerequisites Remaining
 - Provision TLS certificates, DNS, WAF/ingress rate limits, managed PG/Redis credentials, and secret manager integration (e.g. Vault / AWS Secrets Manager / GCP Secret Manager).
-- Review `pnpm audit --prod --audit-level=high` advisories before go-live (upgrade `@nestjs/swagger` / `prisma` when patched releases land).
+- Review all 13 `pnpm audit --prod` advisories (0 critical, 7 high, 6 moderate) documented in `docs/security/01-threat-model-and-audit.md` before internet-facing go-live.
 - Configure log aggregation and alerting against `/api/v1/health/ready`, worker staleness, and queue depth.
