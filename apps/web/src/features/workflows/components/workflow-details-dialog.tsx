@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ErrorState, LoadingState } from "@/components/feedback";
 import {
   Button,
@@ -124,13 +125,12 @@ export function WorkflowDetailsDialog({
           </dl>
         )}
 
-        <p className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
-          Visual graph editing is not included in Phase 14.
-        </p>
-
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Close
+          </Button>
+          <Button asChild variant="primary">
+            <Link to={`/workflows/${encodeURIComponent(workflow.id)}`}>Open in editor</Link>
           </Button>
         </DialogFooter>
       </DialogContent>

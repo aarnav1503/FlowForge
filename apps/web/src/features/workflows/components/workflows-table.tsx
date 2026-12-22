@@ -1,4 +1,5 @@
 import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { IconButton, StatusBadge } from "@/components/ui";
 import { getWorkflowStatusPresentation } from "@/features/overview/status-mappers";
 import { formatRelativeTime, formatTimestamp } from "@/lib/format";
@@ -65,13 +66,12 @@ export function WorkflowsTable({ workflows, onInspect, onEdit, onDelete }: Workf
                 >
                   <td className="max-w-[340px] px-4 py-2.5">
                     <div className="flex min-w-0 flex-col">
-                      <button
-                        type="button"
-                        onClick={() => onInspect(workflow)}
-                        className="w-fit max-w-full cursor-pointer truncate text-left text-[13px] leading-[20px] font-medium text-[var(--text)] transition-colors hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                      <Link
+                        to={`/workflows/${encodeURIComponent(workflow.id)}`}
+                        className="w-fit max-w-full truncate text-left text-[13px] leading-[20px] font-medium text-[var(--text)] transition-colors hover:text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                       >
                         {workflow.name}
-                      </button>
+                      </Link>
                       {workflow.description ? (
                         <span className="truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
                           {workflow.description}

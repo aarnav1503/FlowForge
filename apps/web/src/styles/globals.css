@@ -107,3 +107,20 @@
     line-height: 18px;
   }
 }
+
+/* React Flow light theme aligned with FlowForge tokens */
+.react-flow {
+  --xy-background-color: var(--bg);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-hover);
+  --xy-controls-button-color: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: rgba(246, 247, 251, 0.72);
+}
+
+.react-flow__attribution {
+  font-size: 12px !important;
+  background: rgba(255, 255, 255, 0.8) !important;
+  color: var(--text-secondary) !important;
+}

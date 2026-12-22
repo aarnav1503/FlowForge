@@ -13,6 +13,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { EmptyState } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
+import { WorkflowEditorPage } from "@/features/editor";
 import { OverviewPage } from "@/features/overview";
 import { WorkflowsPage } from "@/features/workflows";
 import type { BreadcrumbItem } from "@/types/navigation";
@@ -92,6 +93,7 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<OverviewPage />} />
         <Route path="/workflows" element={<WorkflowsPage />} />
+        <Route path="/workflows/:workflowId" element={<WorkflowEditorPage />} />
         <Route
           path="/ai-builder"
           element={
