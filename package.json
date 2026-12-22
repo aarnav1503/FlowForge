@@ -44,6 +44,10 @@
       "esbuild",
       "msgpackr-extract",
       "prisma"
-    ]
+    ],
+    "overrides": {
+      "bullmq>semver": "7.8.6",
+      "@prisma/config>effect": "3.22.1"
+    }
   }
 }

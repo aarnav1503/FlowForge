@@ -90,5 +90,5 @@ jobs:
       - name: Test suite
         run: pnpm -r test
 
-      - name: Dependency audit (advisory report)
-        run: pnpm audit --prod --audit-level=high || echo "Advisory: review high-severity transitive findings"
+      - name: Dependency audit (blocking on critical and unapproved high advisories)
+        run: node scripts/ci-audit.mjs
