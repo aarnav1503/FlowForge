@@ -1,5 +1,5 @@
-import { AlertCircle, ArrowLeft, Lock, RefreshCw, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Activity, AlertCircle, ArrowLeft, FlaskConical, Lock, RefreshCw, ShieldAlert } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { useAppShell } from "@/components/layout";
@@ -13,6 +13,13 @@ import {
   DialogTitle,
   StatusBadge,
 } from "@/components/ui";
+import {
+  SimulationLogsDrawer,
+  SimulationPanel,
+  buildSimulationTraceOverlay,
+  useSimulationState,
+  type EditorMode,
+} from "@/features/simulation";
 import { useSidebarState } from "@/hooks/use-sidebar-state";
 import { ApiError, isForbiddenError, isUnauthenticatedError } from "@/lib/api-client";
 import type { WorkflowDetail } from "@/features/workflows/types";
@@ -53,14 +60,26 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
     initialRevision: workflow.draftRevision,
   });
 
+  const [mode, setMode] = useState<EditorMode>("design");
+  const simulation = useSimulationState(workflow.id, mode === "simulate");
+
   const [nodePickerOpen, setNodePickerOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
+  const [simLogsOpen, setSimLogsOpen] = useState(false);
   const [inspectorDrawerOpen, setInspectorDrawerOpen] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   useEffect(() => {
     document.title = `FlowForge — ${workflow.name}`;
   }, [workflow.name]);
+
+  const simulationTrace = useMemo(
+    () =>
+      mode === "simulate"
+        ? buildSimulationTraceOverlay(simulation.activeRun, editor.graph.edges)
+        : null,
+    [editor.graph.edges, mode, simulation.activeRun],
+  );
 
   const handleBack = useCallback(() => {
     if (editor.isDirty) {
@@ -72,6 +91,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
 
   const handleInsertNode = useCallback(
     (type: string, version: number) => {
+      if (mode !== "design") return;
       const count = editor.graph.nodes.length;
       const x = 160 + (count % 3) * 80;
       const y = 80 + count * 110;
@@ -80,10 +100,10 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         setInspectorDrawerOpen(true);
       }
     },
-    [editor, useDrawerInspector],
+    [editor, mode, useDrawerInspector],
   );
 
-  // Keyboard shortcuts (never intercept while typing inside inputs/textareas/selects).
+  // Keyboard shortcuts (graph mutations disabled outside Design mode).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (nodePickerOpen || leaveDialogOpen) {
@@ -93,8 +113,10 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
       const mod = event.metaKey || event.ctrlKey;
 
       if (mod && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void editor.saveNow();
+        if (mode === "design") {
+          event.preventDefault();
+          void editor.saveNow();
+        }
         return;
       }
 
@@ -102,17 +124,14 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         return;
       }
 
-      if (mod && event.key.toLowerCase() === "z") {
+      if (mode === "design" && mod && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        if (event.shiftKey) {
-          editor.redo();
-        } else {
-          editor.undo();
-        }
+        if (event.shiftKey) editor.redo();
+        else editor.undo();
         return;
       }
 
-      if (event.key === "Delete" || event.key === "Backspace") {
+      if (mode === "design" && (event.key === "Delete" || event.key === "Backspace")) {
         if (editor.selectedNodeId || editor.selectedEdgeId) {
           event.preventDefault();
           editor.deleteSelected();
@@ -127,7 +146,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [editor, leaveDialogOpen, nodePickerOpen]);
+  }, [editor, leaveDialogOpen, mode, nodePickerOpen]);
 
   const selectedIssues = editor.selectedNodeId
     ? (editor.validation.issuesByNodeId.get(editor.selectedNodeId) ?? [])
@@ -135,30 +154,63 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
   const selectedIsUnknown = editor.selectedNodeId
     ? editor.validation.unknownNodeIds.has(editor.selectedNodeId)
     : false;
+  const selectedSimResult = editor.selectedNodeId
+    ? simulationTrace?.nodeResultsById.get(editor.selectedNodeId)
+    : undefined;
 
-  const inspectorElement = (
-    <EditorInspector
-      node={editor.selectedNode}
-      issues={selectedIssues}
-      isUnknown={selectedIsUnknown}
-      onUpdateMeta={editor.updateNodeMeta}
-      onUpdateConfig={editor.updateNodeConfig}
-      onUpdateExecutionPolicy={editor.updateNodeExecutionPolicy}
-      onDeleteNode={editor.deleteNode}
-      onOpenNodePicker={() => setNodePickerOpen(true)}
-    />
-  );
+  const sidePanel =
+    mode === "simulate" ? (
+      <SimulationPanel
+        simulation={simulation}
+        workflowNodes={editor.graph.nodes}
+        selectedNodeId={editor.selectedNodeId}
+        selectedNodeResult={selectedSimResult}
+        isDirtyDraft={editor.isDirty}
+        inDrawer={useDrawerInspector}
+      />
+    ) : mode === "runs" ? (
+      <aside
+        aria-label="Production runs panel"
+        className="flex h-full flex-col items-center justify-center bg-[var(--surface)] p-6 text-center"
+      >
+        <EmptyState
+          icon={Activity}
+          title="Runs overlay deferred"
+          description="Live production execution tracing on the canvas is not included in Phase 17. Use Executions in the sidebar or switch to Simulate for isolated dry runs."
+        />
+      </aside>
+    ) : (
+      <EditorInspector
+        node={editor.selectedNode}
+        issues={selectedIssues}
+        isUnknown={selectedIsUnknown}
+        onUpdateMeta={editor.updateNodeMeta}
+        onUpdateConfig={editor.updateNodeConfig}
+        onUpdateExecutionPolicy={editor.updateNodeExecutionPolicy}
+        onDeleteNode={editor.deleteNode}
+        onOpenNodePicker={() => setNodePickerOpen(true)}
+      />
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <EditorToolbar
         workflowName={workflow.name}
         revision={editor.revision}
+        mode={mode}
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
+          if (nextMode !== "design") {
+            setValidationOpen(false);
+          }
+        }}
         saveState={editor.saveState}
         canUndo={editor.canUndo}
         canRedo={editor.canRedo}
         validation={editor.validation}
         validationOpen={validationOpen}
+        simLogsOpen={simLogsOpen}
+        simTraceCount={simulation.activeRun?.traceEvents.length ?? 0}
         inspectorOpen={inspectorDrawerOpen}
         showInspectorToggle={useDrawerInspector}
         mobileMenuTrigger={mobileMenuTrigger}
@@ -168,11 +220,23 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         onSave={() => void editor.saveNow()}
         onAddNode={() => setNodePickerOpen(true)}
         onToggleValidation={() => setValidationOpen((open) => !open)}
+        onToggleSimLogs={() => setSimLogsOpen((open) => !open)}
         onToggleInspector={() => setInspectorDrawerOpen((open) => !open)}
       />
 
-      {/* Save error / Conflict banner */}
-      {editor.saveState === "error" || editor.saveState === "conflict" ? (
+      {/* Persistent Simulation safety notice */}
+      {mode === "simulate" ? (
+        <div
+          role="note"
+          className="flex items-center gap-2 border-b border-[var(--information-border)] bg-[var(--information-subtle)] px-4 py-1.5 text-[12px] leading-[16px] font-medium text-[var(--information)]"
+        >
+          <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Simulation — no real external actions are performed.</span>
+        </div>
+      ) : null}
+
+      {/* Save error / Conflict banner (Design mode) */}
+      {mode === "design" && (editor.saveState === "error" || editor.saveState === "conflict") ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--error-border)] bg-[var(--error-subtle)] px-4 py-2 text-[12px] leading-[16px] text-[var(--error)]"
@@ -194,11 +258,13 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         </div>
       ) : null}
 
-      {/* Main editor workspace */}
+      {/* Main editor workspace (same ReactFlow canvas stays mounted -> zoom/pan preserved across modes!) */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <EditorCanvas
             graph={editor.graph}
+            mode={mode}
+            simulationTrace={simulationTrace}
             validation={editor.validation}
             selectedNodeId={editor.selectedNodeId}
             selectedEdgeId={editor.selectedEdgeId}
@@ -215,39 +281,51 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
             onMoveNodes={editor.moveNodes}
             onConnect={editor.connectNodes}
             onOpenNodePicker={() => setNodePickerOpen(true)}
+            hideMiniMap={mode === "simulate" && simLogsOpen}
           />
 
-          {validationOpen ? (
+          {mode === "design" && validationOpen ? (
             <ValidationDrawer
               validation={editor.validation}
               onFocusNode={(nodeId) => {
                 editor.selectNode(nodeId);
-                if (useDrawerInspector) {
-                  setInspectorDrawerOpen(true);
-                }
+                if (useDrawerInspector) setInspectorDrawerOpen(true);
               }}
               onClose={() => setValidationOpen(false)}
             />
           ) : null}
+
+          {mode === "simulate" && simLogsOpen ? (
+            <SimulationLogsDrawer
+              events={simulation.activeRun?.traceEvents ?? []}
+              onFocusNode={(nodeId) => {
+                editor.selectNode(nodeId);
+                if (useDrawerInspector) setInspectorDrawerOpen(true);
+              }}
+              onClose={() => setSimLogsOpen(false)}
+            />
+          ) : null}
         </div>
 
-        {/* Desktop persistent right inspector */}
+        {/* Desktop persistent right panel */}
         {!useDrawerInspector ? (
           <div className="h-full w-[var(--inspector-width)] shrink-0 border-l border-[var(--border)]">
-            {inspectorElement}
+            {sidePanel}
           </div>
         ) : null}
       </div>
 
-      {/* Tablet / mobile inspector drawer */}
+      {/* Tablet / mobile drawer */}
       {useDrawerInspector ? (
         <Dialog open={inspectorDrawerOpen} onOpenChange={setInspectorDrawerOpen}>
           <DialogContent
             showClose={true}
             className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(360px,calc(100vw-24px))] translate-x-0 translate-y-0 gap-0 rounded-none border-y-0 border-r-0 p-0"
           >
-            <DialogTitle className="sr-only">Node inspector</DialogTitle>
-            {inspectorElement}
+            <DialogTitle className="sr-only">
+              {mode === "simulate" ? "Simulation panel" : "Node inspector"}
+            </DialogTitle>
+            {sidePanel}
           </DialogContent>
         </Dialog>
       ) : null}

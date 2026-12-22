@@ -1,6 +1,7 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { HelpCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, HelpCircle, Loader2, Minus, XCircle } from "lucide-react";
 import type { ValidationIssue, WorkflowNode } from "@flowforge/workflow-schema";
+import type { SimulationNodeResultDto } from "@/features/simulation";
 import { cn } from "@/lib/utils";
 import { getNodeSubtitle } from "../graph-utils";
 import {
@@ -15,17 +16,75 @@ export interface EditorFlowNodeData extends Record<string, unknown> {
   workflowNode: WorkflowNode;
   issues: ValidationIssue[];
   isUnknown: boolean;
+  isSimulateMode: boolean;
+  simulationResult?: SimulationNodeResultDto;
 }
 
 export type EditorFlowNode = Node<EditorFlowNodeData, "workflowNode">;
 
+function getSimNodeBadge(result: SimulationNodeResultDto | undefined) {
+  if (!result) {
+    return null;
+  }
+  switch (result.status) {
+    case "COMPLETED":
+      return {
+        label: "Simulated",
+        icon: CheckCircle2,
+        borderClass: "border-[var(--information)]",
+        badgeClass: "border-[var(--information-border)] text-[var(--information)]",
+        faded: false,
+      };
+    case "FAILED":
+      return {
+        label: "Failed",
+        icon: XCircle,
+        borderClass: "border-[var(--error)] bg-[#fff8f8]",
+        badgeClass: "border-[var(--error-border)] text-[var(--error)]",
+        faded: false,
+      };
+    case "SKIPPED":
+      return {
+        label: "Skipped",
+        icon: Minus,
+        borderClass: "border-[var(--border)]",
+        badgeClass: "border-[var(--border)] text-[var(--text-secondary)]",
+        faded: true,
+      };
+    case "UNSUPPORTED":
+      return {
+        label: "Unsupported",
+        icon: AlertTriangle,
+        borderClass: "border-[var(--warning-border)]",
+        badgeClass: "border-[var(--warning-border)] text-[var(--warning)]",
+        faded: false,
+      };
+    case "RUNNING":
+      return {
+        label: "Running",
+        icon: Loader2,
+        borderClass: "border-[var(--information)] ring-2 ring-[var(--information-border)]",
+        badgeClass: "border-[var(--information-border)] text-[var(--information)]",
+        faded: false,
+      };
+    default:
+      return {
+        label: "Pending",
+        icon: Clock,
+        borderClass: "border-[var(--border)]",
+        badgeClass: "border-[var(--border)] text-[var(--text-secondary)]",
+        faded: false,
+      };
+  }
+}
+
 export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>) {
-  const { workflowNode, issues, isUnknown } = data;
+  const { workflowNode, issues, isUnknown, isSimulateMode, simulationResult } = data;
   const manifest = getNodeManifest(workflowNode.type, workflowNode.version);
   const category = VISUAL_CATEGORY_STYLES[getVisualCategory(workflowNode.type)];
   const Icon = isUnknown ? HelpCircle : getNodeIcon(manifest?.icon);
   const statusMeta = getNodeConfigStatus(workflowNode, issues, isUnknown);
-  const StatusIcon = statusMeta.icon;
+  const simBadge = isSimulateMode ? getSimNodeBadge(simulationResult) : null;
 
   const title = workflowNode.label || manifest?.displayName || workflowNode.type;
   const subtitle = getNodeSubtitle(workflowNode);
@@ -33,23 +92,32 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
   const inputs = manifest?.inputs ?? [];
   const outputs = manifest?.outputs ?? [];
 
-  const showFloatingBadge = statusMeta.status !== "configured";
-  const isError = statusMeta.status === "invalid" || statusMeta.status === "unsupported";
+  const showDesignBadge = !isSimulateMode && statusMeta.status !== "configured";
+  const designIsError = statusMeta.status === "invalid" || statusMeta.status === "unsupported";
+  const DesignStatusIcon = statusMeta.icon;
+  const SimStatusIcon = simBadge?.icon;
 
   return (
     <div
       data-node-id={workflowNode.id}
       data-node-type={workflowNode.type}
       data-config-status={statusMeta.status}
+      data-sim-status={simulationResult?.status ?? undefined}
       className={cn(
         "relative flex h-[68px] w-[240px] items-center gap-3 rounded-[8px] border bg-[var(--surface)] px-3 text-left shadow-[var(--shadow-control)] transition-colors",
-        isError
-          ? "border-[var(--error)] bg-[#fff8f8]"
-          : statusMeta.status === "incomplete"
-            ? "border-[var(--warning-border)]"
-            : "border-[#D9DCE6] hover:border-[var(--border-control)]",
+        isSimulateMode
+          ? simBadge
+            ? cn(simBadge.borderClass, simBadge.faded && "opacity-50")
+            : "border-[#D9DCE6] opacity-75"
+          : designIsError
+            ? "border-[var(--error)] bg-[#fff8f8]"
+            : statusMeta.status === "incomplete"
+              ? "border-[var(--warning-border)]"
+              : "border-[#D9DCE6] hover:border-[var(--border-control)]",
+        isSimulateMode && simulationResult?.status === "COMPLETED" && "border-dashed",
+        isSimulateMode && simulationResult?.status === "SKIPPED" && "opacity-50",
         selected && "border-[var(--accent)] outline-2 outline-offset-[3px] outline-[var(--accent)]",
-        workflowNode.disabled && "opacity-60",
+        !isSimulateMode && workflowNode.disabled && "opacity-60",
       )}
     >
       {/* Input handles */}
@@ -61,6 +129,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
             id={port.id}
             type="target"
             position={Position.Top}
+            isConnectable={!isSimulateMode}
             style={{ left: `${leftPercent}%` }}
             title={`Input: ${port.label} (${port.dataType})`}
             className="!size-2.5 !border-2 !border-[var(--surface)] !bg-[var(--border-control)] hover:!bg-[var(--accent)]"
@@ -68,17 +137,33 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
         );
       })}
 
-      {/* Semantic status badge for incomplete / invalid / unsupported nodes */}
-      {showFloatingBadge ? (
+      {/* Floating semantic badge */}
+      {simBadge && SimStatusIcon ? (
         <span
           className={cn(
             "absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium",
-            isError
+            simBadge.badgeClass,
+          )}
+        >
+          <SimStatusIcon
+            className={cn(
+              "size-3 shrink-0",
+              simulationResult?.status === "RUNNING" && "animate-spin",
+            )}
+            aria-hidden="true"
+          />
+          <span>{simBadge.label}</span>
+        </span>
+      ) : showDesignBadge ? (
+        <span
+          className={cn(
+            "absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium",
+            designIsError
               ? "border-[var(--error-border)] text-[var(--error)]"
               : "border-[var(--warning-border)] text-[var(--warning)]",
           )}
         >
-          <StatusIcon className="size-3 shrink-0" aria-hidden="true" />
+          <DesignStatusIcon className="size-3 shrink-0" aria-hidden="true" />
           <span>{statusMeta.label}</span>
         </span>
       ) : null}
@@ -114,6 +199,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
               id={port.id}
               type="source"
               position={Position.Bottom}
+              isConnectable={!isSimulateMode}
               style={{ left: `${leftPercent}%` }}
               title={`Output: ${port.label} (${port.dataType})`}
               className="!size-2.5 !border-2 !border-[var(--surface)] !bg-[var(--border-control)] hover:!bg-[var(--accent)]"
@@ -121,7 +207,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
             {outputs.length > 1 ? (
               <span
                 style={{ left: `${leftPercent}%` }}
-                className="pointer-events-none absolute -bottom-[18px] -translate-x-1/2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1 font-mono text-[12px] leading-[14px] text-[var(--text-secondary)]"
+                className="pointer-events-none absolute -bottom-[20px] z-10 -translate-x-1/2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-1 font-mono text-[12px] leading-[14px] text-[var(--text-secondary)] shadow-[0_1px_2px_rgba(21,25,35,0.06)]"
               >
                 {port.label}
               </span>

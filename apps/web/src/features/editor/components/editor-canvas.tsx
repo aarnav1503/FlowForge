@@ -15,6 +15,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { WorkflowDefinitionV1 } from "@flowforge/workflow-schema";
 import { EmptyState } from "@/components/feedback";
 import { Button, IconButton } from "@/components/ui";
+import type { EditorMode, SimulationTraceOverlay } from "@/features/simulation";
 import type { EditorValidationSummary } from "../graph-utils";
 import { VISUAL_CATEGORY_STYLES, getVisualCategory } from "../node-catalog";
 import {
@@ -29,6 +30,8 @@ const nodeTypes: NodeTypes = {
 
 export interface EditorCanvasProps {
   graph: WorkflowDefinitionV1;
+  mode: EditorMode;
+  simulationTrace: SimulationTraceOverlay | null;
   validation: EditorValidationSummary;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
@@ -40,10 +43,13 @@ export interface EditorCanvasProps {
   onMoveNodes: (updates: Array<{ id: string; position: { x: number; y: number } }>, recordHistory: boolean) => void;
   onConnect: (params: Connection) => boolean;
   onOpenNodePicker: () => void;
+  hideMiniMap?: boolean;
 }
 
 export function EditorCanvas({
   graph,
+  mode,
+  simulationTrace,
   validation,
   selectedNodeId,
   selectedEdgeId,
@@ -55,8 +61,11 @@ export function EditorCanvas({
   onMoveNodes,
   onConnect,
   onOpenNodePicker,
+  hideMiniMap = false,
 }: EditorCanvasProps) {
-  // Smooth in-flight drag overlay; canonical graph updates cleanly on drag stop (1 undo step per drag).
+  const isEditable = mode === "design";
+  const isSimulateMode = mode === "simulate";
+
   const [dragPositions, setDragPositions] = useState<Map<string, { x: number; y: number }>>(
     () => new Map(),
   );
@@ -71,44 +80,81 @@ export function EditorCanvas({
         type: "workflowNode",
         position: draggingPos ?? node.position,
         selected: node.id === selectedNodeId,
+        draggable: isEditable,
         data: {
           workflowNode: node,
           issues: nodeIssues,
           isUnknown: validation.unknownNodeIds.has(node.id),
+          isSimulateMode,
+          simulationResult: isSimulateMode
+            ? simulationTrace?.nodeResultsById.get(node.id)
+            : undefined,
         },
       };
     });
-  }, [dragPositions, graph.nodes, selectedNodeId, validation.issuesByNodeId, validation.unknownNodeIds]);
+  }, [
+    dragPositions,
+    graph.nodes,
+    isEditable,
+    isSimulateMode,
+    selectedNodeId,
+    simulationTrace,
+    validation.issuesByNodeId,
+    validation.unknownNodeIds,
+  ]);
 
   const flowEdges: Edge[] = useMemo(() => {
-    return graph.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      sourceHandle: edge.sourceHandle,
-      target: edge.target,
-      targetHandle: edge.targetHandle,
-      label: edge.label,
-      selected: edge.id === selectedEdgeId,
-      style: {
-        stroke: edge.id === selectedEdgeId ? "#625BF6" : "#8A91A3",
-        strokeWidth: edge.id === selectedEdgeId ? 2.5 : 1.75,
-      },
-    }));
-  }, [graph.edges, selectedEdgeId]);
+    return graph.edges.map((edge) => {
+      const isTraversed = isSimulateMode && simulationTrace?.traversedEdgeIds.has(edge.id);
+      const isUntaken = isSimulateMode && simulationTrace?.untakenEdgeIds.has(edge.id);
 
-  const handleNodeDrag: OnNodeDrag<EditorFlowNode> = useCallback((_, node, nodes) => {
-    const dragged = nodes.length > 0 ? nodes : [node];
-    setDragPositions((prev) => {
-      const next = new Map(prev);
-      for (const n of dragged) {
-        next.set(n.id, n.position);
-      }
-      return next;
+      return {
+        id: edge.id,
+        source: edge.source,
+        sourceHandle: edge.sourceHandle,
+        target: edge.target,
+        targetHandle: edge.targetHandle,
+        label: edge.label,
+        selected: edge.id === selectedEdgeId,
+        style: isTraversed
+          ? {
+              // Distinct simulation path styling: blue dashed (never confused with live green executions).
+              stroke: "#1D66B0",
+              strokeWidth: 2.5,
+              strokeDasharray: "8 6",
+            }
+          : isUntaken
+            ? {
+                stroke: "#A9AFBF",
+                strokeWidth: 1.5,
+                opacity: 0.3,
+              }
+            : {
+                stroke: edge.id === selectedEdgeId ? "#625BF6" : "#8A91A3",
+                strokeWidth: edge.id === selectedEdgeId ? 2.5 : 1.75,
+              },
+      };
     });
-  }, []);
+  }, [graph.edges, isSimulateMode, selectedEdgeId, simulationTrace]);
+
+  const handleNodeDrag: OnNodeDrag<EditorFlowNode> = useCallback(
+    (_, node, nodes) => {
+      if (!isEditable) return;
+      const dragged = nodes.length > 0 ? nodes : [node];
+      setDragPositions((prev) => {
+        const next = new Map(prev);
+        for (const n of dragged) {
+          next.set(n.id, n.position);
+        }
+        return next;
+      });
+    },
+    [isEditable],
+  );
 
   const handleNodeDragStop: OnNodeDrag<EditorFlowNode> = useCallback(
     (_, node, nodes) => {
+      if (!isEditable) return;
       const dragged = nodes.length > 0 ? nodes : [node];
       setDragPositions((prev) => {
         const next = new Map(prev);
@@ -122,19 +168,20 @@ export function EditorCanvas({
         true,
       );
     },
-    [onMoveNodes],
+    [isEditable, onMoveNodes],
   );
 
   const handleConnect = useCallback(
     (connection: Connection) => {
+      if (!isEditable) return;
       onConnect(connection);
     },
-    [onConnect],
+    [isEditable, onConnect],
   );
 
   return (
     <div className="relative h-full min-h-[360px] w-full flex-1 bg-[var(--bg)]">
-      {connectionError ? (
+      {connectionError && isEditable ? (
         <div
           role="alert"
           className="absolute top-3 left-1/2 z-20 flex w-[min(460px,calc(100%-32px))] -translate-x-1/2 items-center gap-2 rounded-[6px] border border-[var(--error-border)] bg-[var(--surface)] px-3 py-2 text-[12px] leading-[16px] text-[var(--error)] shadow-[var(--shadow-dialog)]"
@@ -156,6 +203,8 @@ export function EditorCanvas({
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
+        nodesDraggable={isEditable}
+        nodesConnectable={isEditable}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
@@ -164,21 +213,31 @@ export function EditorCanvas({
         onPaneClick={onClearSelection}
         fitView={graph.nodes.length > 0}
         fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+        elevateEdgesOnSelect={false}
         deleteKeyCode={null}
         minZoom={0.25}
         maxZoom={1.75}
         className="bg-[var(--bg)]"
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.25} color="#D6D9E4" />
-        <Controls showInteractive={false} className="!border-[var(--border)] !shadow-[var(--shadow-control)]" />
-        {graph.nodes.length > 0 ? (
+        <Controls
+          showInteractive={false}
+          className="!border-[var(--border)] !shadow-[var(--shadow-control)]"
+        />
+        {graph.nodes.length > 0 && !hideMiniMap ? (
           <MiniMap
             pannable
             zoomable
             className="!hidden !rounded-[8px] !border !border-[var(--border)] !bg-[var(--surface)] sm:!block"
             nodeColor={(n) => {
-              const wfNode = (n.data as EditorFlowNodeData | undefined)?.workflowNode;
+              const nodeData = n.data as EditorFlowNodeData | undefined;
+              const wfNode = nodeData?.workflowNode;
               if (!wfNode) return "#C3C8D6";
+              if (isSimulateMode && nodeData.simulationResult) {
+                if (nodeData.simulationResult.status === "FAILED") return "#BC2F3B";
+                if (nodeData.simulationResult.status === "COMPLETED") return "#1D66B0";
+                if (nodeData.simulationResult.status === "SKIPPED") return "#C3C8D6";
+              }
               return n.selected
                 ? "#625BF6"
                 : VISUAL_CATEGORY_STYLES[getVisualCategory(wfNode.type)].color;
@@ -187,7 +246,7 @@ export function EditorCanvas({
         ) : null}
       </ReactFlow>
 
-      {graph.nodes.length === 0 ? (
+      {graph.nodes.length === 0 && isEditable ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
           <div className="pointer-events-auto w-full max-w-[420px]">
             <EmptyState
