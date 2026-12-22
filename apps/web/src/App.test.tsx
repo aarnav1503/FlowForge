@@ -83,7 +83,7 @@ describe("FlowForge Phase 12 application shell", () => {
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     const routes = [
       { label: "Workflows", heading: "Workflows" },
-      { label: "AI Builder", heading: "AI Builder" },
+      { label: "AI Builder", heading: "AI Workflow Builder" },
       { label: "Executions", heading: "Executions" },
       { label: "Simulations", heading: "Simulations" },
       { label: "Version History", heading: "Version History" },

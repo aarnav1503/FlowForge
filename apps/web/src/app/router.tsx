@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   Search,
   Settings,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -12,6 +11,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { EmptyState } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
+import { AiBuilderPage } from "@/features/ai-builder";
 import { ExecutionsPage } from "@/features/executions";
 import { WorkflowEditorPage } from "@/features/editor";
 import { OverviewPage } from "@/features/overview";
@@ -94,20 +94,7 @@ export function AppRoutes() {
         <Route path="/" element={<OverviewPage />} />
         <Route path="/workflows" element={<WorkflowsPage />} />
         <Route path="/workflows/:workflowId" element={<WorkflowEditorPage />} />
-        <Route
-          path="/ai-builder"
-          element={
-            <PlaceholderPage
-              title="AI Builder"
-              breadcrumbs={[{ label: "Overview", to: "/" }]}
-              icon={Sparkles}
-              statusLabel="Not implemented"
-              emptyTitle="AI Builder interface not yet built"
-              emptyDescription="Natural-language workflow proposal generation UI will be implemented in a later phase using the existing backend AI generation contracts."
-              primaryAction="overview"
-            />
-          }
-        />
+        <Route path="/ai-builder" element={<AiBuilderPage />} />
         <Route path="/executions" element={<ExecutionsPage />} />
         <Route
           path="/simulations"
