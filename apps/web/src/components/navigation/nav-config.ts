@@ -3,6 +3,7 @@ import {
   FlaskConical,
   History,
   LayoutDashboard,
+  Plug,
   Settings,
   Sparkles,
   Workflow,
@@ -25,6 +26,14 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Workflow,
     group: "primary",
     description: "Workflow definitions and future visual editor workspace.",
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    path: "/integrations",
+    icon: Plug,
+    group: "primary",
+    description: "Trigger endpoints, node manifest registry, and provider status.",
   },
   {
     id: "ai-builder",

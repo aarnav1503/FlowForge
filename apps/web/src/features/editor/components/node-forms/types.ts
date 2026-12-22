@@ -5,5 +5,6 @@ export interface NodeConfigFormProps {
   node: WorkflowNode;
   manifest?: NodeManifest;
   issues: ValidationIssue[];
+  workflowId?: string;
   patchConfig: (patch: Record<string, unknown>) => void;
 }

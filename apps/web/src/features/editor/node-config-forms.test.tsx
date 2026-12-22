@@ -346,4 +346,17 @@ describe("Phase 16 — Advanced Node Configuration & Validation UX", () => {
       ],
     });
   });
+
+  it("warns when webhook_trigger manifest uses GET or url_secret unsupported by live Triggers API", () => {
+    const node = createNodeFromManifest("webhook_trigger", 1, { x: 0, y: 0 }, new Set());
+    node.config = {
+      ...node.config,
+      expectedMethod: "GET",
+      authMode: "url_secret",
+    };
+    renderInspector(node);
+    expect(
+      screen.getByText(/GET and url_secret are manifest-only/i),
+    ).toBeInTheDocument();
+  });
 });

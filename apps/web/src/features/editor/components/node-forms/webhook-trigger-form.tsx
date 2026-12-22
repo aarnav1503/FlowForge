@@ -1,5 +1,7 @@
-import { Info } from "lucide-react";
+import { AlertTriangle, ExternalLink, Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
+  Button,
   Input,
   Select,
   SelectContent,
@@ -11,24 +13,61 @@ import { getFieldIssues } from "../../node-status";
 import { FieldRow } from "../fields";
 import type { NodeConfigFormProps } from "./types";
 
-export function WebhookTriggerForm({ node, issues, patchConfig }: NodeConfigFormProps) {
+export function WebhookTriggerForm({
+  node,
+  issues,
+  workflowId,
+  patchConfig,
+}: NodeConfigFormProps) {
   const cfg = node.config;
+  const expectedMethod = typeof cfg.expectedMethod === "string" ? cfg.expectedMethod : "POST";
+  const authMode = typeof cfg.authMode === "string" ? cfg.authMode : "hmac_sha256";
   const methodIssues = getFieldIssues(issues, "config.expectedMethod");
   const authModeIssues = getFieldIssues(issues, "config.authMode");
   const sigIssues = getFieldIssues(issues, "config.signatureHeader");
   const idemIssues = getFieldIssues(issues, "config.idempotencyHeader");
   const dedupIssues = getFieldIssues(issues, "config.dedupWindowSeconds");
 
+  // Node manifest allows GET / url_secret, but the current live Triggers API supports POST|PUT and HMAC_SHA256|HEADER_TOKEN only.
+  const unsupportedLiveMethod = expectedMethod === "GET";
+  const unsupportedLiveAuth = authMode === "url_secret";
+
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[12px] leading-[16px] text-[var(--text-secondary)]">
-        <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--icon-muted)]" aria-hidden="true" />
-        <span>
-          This defines the node&apos;s incoming webhook contract. Live webhook URLs and signing
-          secrets are created and stored encrypted by the backend Triggers API — never place raw
-          secrets here.
-        </span>
+      <div className="flex flex-col gap-2 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[12px] leading-[16px] text-[var(--text-secondary)]">
+        <div className="flex items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-[var(--icon-muted)]" aria-hidden="true" />
+          <span>
+            This defines the node&apos;s incoming webhook contract inside the draft graph — saving
+            this node does not register a live endpoint. Live webhook URLs and AES-256-GCM signing
+            secrets are managed separately in the Triggers API.
+          </span>
+        </div>
+        {workflowId ? (
+          <Button asChild size="sm" variant="secondary" className="w-fit">
+            <Link to={`/integrations?tab=triggers&workflowId=${encodeURIComponent(workflowId)}`}>
+              <span>Manage live webhook triggers</span>
+              <ExternalLink aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : null}
       </div>
+
+      {unsupportedLiveMethod || unsupportedLiveAuth ? (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-[6px] border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-3 py-2 text-[12px] leading-[16px] text-[var(--warning)]"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {unsupportedLiveMethod && unsupportedLiveAuth
+              ? "The live Triggers API currently supports POST/PUT and HMAC_SHA256/HEADER_TOKEN only (GET and url_secret are manifest-only)."
+              : unsupportedLiveMethod
+                ? "The live Triggers API currently supports POST and PUT only (GET is not supported for live registration)."
+                : "The live Triggers API currently supports HMAC_SHA256 and HEADER_TOKEN only (url_secret is not supported for live registration)."}
+          </span>
+        </div>
+      ) : null}
 
       <FieldRow
         htmlFor="cfg-expected-method"
@@ -37,8 +76,8 @@ export function WebhookTriggerForm({ node, issues, patchConfig }: NodeConfigForm
         issues={methodIssues}
       >
         <Select
-          value={typeof cfg.expectedMethod === "string" ? cfg.expectedMethod : "POST"}
-          onValueChange={(expectedMethod) => patchConfig({ expectedMethod })}
+          value={expectedMethod}
+          onValueChange={(nextMethod) => patchConfig({ expectedMethod: nextMethod })}
         >
           <SelectTrigger id="cfg-expected-method">
             <SelectValue />
@@ -58,8 +97,8 @@ export function WebhookTriggerForm({ node, issues, patchConfig }: NodeConfigForm
         issues={authModeIssues}
       >
         <Select
-          value={typeof cfg.authMode === "string" ? cfg.authMode : "hmac_sha256"}
-          onValueChange={(authMode) => patchConfig({ authMode })}
+          value={authMode}
+          onValueChange={(nextAuthMode) => patchConfig({ authMode: nextAuthMode })}
         >
           <SelectTrigger id="cfg-auth-mode">
             <SelectValue />

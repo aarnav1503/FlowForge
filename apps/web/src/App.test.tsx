@@ -60,6 +60,7 @@ describe("FlowForge Phase 12 application shell", () => {
     for (const label of [
       "Overview",
       "Workflows",
+      "Integrations",
       "AI Builder",
       "Executions",
       "Simulations",
@@ -83,6 +84,7 @@ describe("FlowForge Phase 12 application shell", () => {
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     const routes = [
       { label: "Workflows", heading: "Workflows" },
+      { label: "Integrations", heading: "Integrations" },
       { label: "AI Builder", heading: "AI Workflow Builder" },
       { label: "Executions", heading: "Executions" },
       { label: "Simulations", heading: "Simulations" },

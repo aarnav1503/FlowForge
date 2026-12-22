@@ -12,6 +12,7 @@ import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
 import { AiBuilderPage } from "@/features/ai-builder";
 import { ExecutionsPage } from "@/features/executions";
+import { IntegrationsPage } from "@/features/integrations";
 import { SelfHealingPage } from "@/features/self-healing";
 import { VersionHistoryIndexPage, VersionHistoryPage } from "@/features/version-history";
 import { WorkflowEditorPage } from "@/features/editor";
@@ -96,6 +97,7 @@ export function AppRoutes() {
         <Route path="/workflows" element={<WorkflowsPage />} />
         <Route path="/workflows/:workflowId" element={<WorkflowEditorPage />} />
         <Route path="/workflows/:workflowId/versions" element={<VersionHistoryPage />} />
+        <Route path="/integrations" element={<IntegrationsPage />} />
         <Route path="/ai-builder" element={<AiBuilderPage />} />
         <Route path="/executions" element={<ExecutionsPage />} />
         <Route path="/executions/:executionId/diagnose" element={<SelfHealingPage />} />

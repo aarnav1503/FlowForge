@@ -10,7 +10,8 @@ export function ManualTriggerForm({ node, issues, patchConfig }: NodeConfigFormP
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         <span>
           This workflow starts manually from the UI or API. No additional configuration is required
-          to save a valid manual trigger.
+          to save a valid manual trigger. At runtime the trigger emits{" "}
+          <code className="font-mono">{"{ triggeredAt, source: \"manual\", body }"}</code>.
         </span>
       </div>
 
@@ -18,7 +19,7 @@ export function ManualTriggerForm({ node, issues, patchConfig }: NodeConfigFormP
         id="cfg-sample-payload"
         label="Sample payload (JSON)"
         value={node.config.samplePayload ?? {}}
-        description="Optional JSON object exposed as trigger.body for testing and simulation."
+        description="Optional JSON object exposed as trigger.body for testing and simulation. Live manual runs supply their own trigger input payload."
         issues={getFieldIssues(issues, "config.samplePayload")}
         onChangeObject={(samplePayload) => patchConfig({ samplePayload })}
       />

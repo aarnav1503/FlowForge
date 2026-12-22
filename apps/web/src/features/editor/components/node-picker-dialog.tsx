@@ -111,6 +111,16 @@ export function NodePickerDialog({ open, onOpenChange, onSelectNode }: NodePicke
                               <code className="font-mono text-[12px] leading-[16px] text-[var(--text-secondary)]">
                                 {manifest.type}
                               </code>
+                              {manifest.isTrigger ? (
+                                <span className="rounded-[4px] border border-[var(--information-border)] bg-[var(--information-subtle)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium text-[var(--information)]">
+                                  Trigger
+                                </span>
+                              ) : null}
+                              {manifest.credentialSlots && manifest.credentialSlots.length > 0 ? (
+                                <span className="rounded-[4px] border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium text-[var(--warning)]">
+                                  Credential slot
+                                </span>
+                              ) : null}
                             </span>
                             <span className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
                               {manifest.description}

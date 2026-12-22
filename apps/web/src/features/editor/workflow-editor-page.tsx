@@ -213,6 +213,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
       />
     ) : (
       <EditorInspector
+        workflowId={workflow.id}
         node={editor.selectedNode}
         issues={selectedIssues}
         isUnknown={selectedIsUnknown}

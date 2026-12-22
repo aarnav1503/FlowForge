@@ -22,6 +22,7 @@ import { NodeExecutionPolicy } from "./node-execution-policy";
 import { resolveNodeConfigForm } from "./node-forms/registry";
 
 export interface EditorInspectorProps {
+  workflowId?: string;
   node: WorkflowNode | null;
   issues: ValidationIssue[];
   isUnknown: boolean;
@@ -39,6 +40,7 @@ export interface EditorInspectorProps {
 }
 
 export function EditorInspector({
+  workflowId,
   node,
   issues,
   isUnknown,
@@ -173,6 +175,7 @@ export function EditorInspector({
               node={node}
               manifest={manifest}
               issues={issues}
+              workflowId={workflowId}
               patchConfig={patchConfig}
             />
           </div>
