@@ -1,4 +1,4 @@
-import { apiPost } from "@/lib/api-client";
+import { apiPatch, apiPost } from "@/lib/api-client";
 import type { WorkflowDetail } from "@/features/workflows/types";
 import type { AiGenerationRequestDto, AiWorkflowProposalDto } from "./types";
 
@@ -33,6 +33,26 @@ export function createDraftWorkflowFromProposal(
       name: name.slice(0, 160),
       description: proposal.description.trim().slice(0, 2000) || null,
       draftGraph: proposal.graph,
+    },
+    { workspaceId: opts.workspaceId },
+  );
+}
+
+/**
+ * Applies an explicitly reviewed proposal graph to an existing workflow's draft
+ * using optimistic concurrency (`expectedRevision`). Never activates or executes.
+ */
+export function applyProposalToWorkflowDraft(
+  workflowId: string,
+  draftGraph: AiWorkflowProposalDto["graph"],
+  expectedRevision: number,
+  opts: { workspaceId?: string } = {},
+): Promise<WorkflowDetail> {
+  return apiPatch<WorkflowDetail>(
+    `/workflows/${encodeURIComponent(workflowId)}`,
+    {
+      draftGraph,
+      expectedRevision,
     },
     { workspaceId: opts.workspaceId },
   );
