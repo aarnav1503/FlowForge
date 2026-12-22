@@ -52,6 +52,13 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <ShellContext.Provider value={{ mobileMenuTrigger, openSearch: () => setSearchOpen(true) }}>
       <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+        <a
+          href="#main-content"
+          className="sr-only z-50 rounded-[6px] bg-[var(--accent)] px-3 py-2 text-[13px] font-medium text-white shadow-[var(--shadow-dialog)] focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-2 focus:outline-offset-2 focus:outline-[var(--accent)]"
+        >
+          Skip to main content
+        </a>
+
         {/* Desktop & tablet sidebar */}
         {!sidebar.isMobileViewport ? (
           <div className="h-full shrink-0">
@@ -87,7 +94,13 @@ export function AppShell({ children }: AppShellProps) {
         ) : null}
 
         {/* Main workspace area */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+        <div
+          id="main-content"
+          tabIndex={-1}
+          className="flex min-w-0 flex-1 flex-col overflow-hidden focus:outline-none"
+        >
+          {children}
+        </div>
 
         <CommandSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       </div>

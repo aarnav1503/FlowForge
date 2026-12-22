@@ -11,7 +11,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { AlertCircle, Plus, Workflow, X } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkflowDefinitionV1 } from "@flowforge/workflow-schema";
 import { EmptyState } from "@/components/feedback";
 import { Button, IconButton } from "@/components/ui";
@@ -28,6 +28,8 @@ import {
 const nodeTypes: NodeTypes = {
   workflowNode: WorkflowCanvasNode,
 };
+
+const FIT_VIEW_OPTIONS = { padding: 0.25, maxZoom: 1 } as const;
 
 export interface EditorCanvasProps {
   graph: WorkflowDefinitionV1;
@@ -73,33 +75,70 @@ export function EditorCanvas({
   const [dragPositions, setDragPositions] = useState<Map<string, { x: number; y: number }>>(
     () => new Map(),
   );
+  // Preserve referential identity of per-node `data` objects so React.memo on
+  // WorkflowCanvasNode skips re-rendering unaffected nodes on 25/50/100+ node graphs.
+  const nodeDataCacheRef = useRef<Map<string, EditorFlowNodeData>>(new Map());
 
   const flowNodes: EditorFlowNode[] = useMemo(() => {
-    return graph.nodes.map((node) => {
+    const cache = nodeDataCacheRef.current;
+    const seenIds = new Set<string>();
+
+    const nodes = graph.nodes.map((node) => {
+      seenIds.add(node.id);
       const nodeIssues = validation.issuesByNodeId.get(node.id) ?? [];
+      const isUnknown = validation.unknownNodeIds.has(node.id);
+      const simulationResult = isSimulateMode
+        ? simulationTrace?.nodeResultsById.get(node.id)
+        : undefined;
+      const nodeExecution = isRunsMode
+        ? executionTrace?.latestByNodeId.get(node.id)
+        : undefined;
       const draggingPos = dragPositions.get(node.id);
+
+      const prevData = cache.get(node.id);
+      let data: EditorFlowNodeData;
+      if (
+        prevData &&
+        prevData.workflowNode === node &&
+        prevData.isUnknown === isUnknown &&
+        prevData.isSimulateMode === isSimulateMode &&
+        prevData.isRunsMode === isRunsMode &&
+        prevData.simulationResult === simulationResult &&
+        prevData.nodeExecution === nodeExecution &&
+        prevData.issues.length === nodeIssues.length &&
+        prevData.issues.every((item, idx) => item === nodeIssues[idx])
+      ) {
+        data = prevData;
+      } else {
+        data = {
+          workflowNode: node,
+          issues: nodeIssues,
+          isUnknown,
+          isSimulateMode,
+          isRunsMode,
+          simulationResult,
+          nodeExecution,
+        };
+        cache.set(node.id, data);
+      }
 
       return {
         id: node.id,
-        type: "workflowNode",
+        type: "workflowNode" as const,
         position: draggingPos ?? node.position,
         selected: node.id === selectedNodeId,
         draggable: isEditable,
-        data: {
-          workflowNode: node,
-          issues: nodeIssues,
-          isUnknown: validation.unknownNodeIds.has(node.id),
-          isSimulateMode,
-          isRunsMode,
-          simulationResult: isSimulateMode
-            ? simulationTrace?.nodeResultsById.get(node.id)
-            : undefined,
-          nodeExecution: isRunsMode
-            ? executionTrace?.latestByNodeId.get(node.id)
-            : undefined,
-        },
+        data,
       };
     });
+
+    for (const cachedId of cache.keys()) {
+      if (!seenIds.has(cachedId)) {
+        cache.delete(cachedId);
+      }
+    }
+
+    return nodes;
   }, [
     dragPositions,
     executionTrace,
@@ -197,6 +236,46 @@ export function EditorCanvas({
     [isEditable, onConnect],
   );
 
+  const handleNodeClick = useCallback(
+    (_: unknown, node: EditorFlowNode) => {
+      onSelectNode(node.id);
+    },
+    [onSelectNode],
+  );
+
+  const handleEdgeClick = useCallback(
+    (_: unknown, edge: Edge) => {
+      onSelectEdge(edge.id);
+    },
+    [onSelectEdge],
+  );
+
+  const resolveMiniMapNodeColor = useCallback(
+    (n: { data?: unknown; selected?: boolean }) => {
+      const nodeData = n.data as EditorFlowNodeData | undefined;
+      const wfNode = nodeData?.workflowNode;
+      if (!wfNode) return "#C3C8D6";
+      if (isRunsMode && nodeData.nodeExecution) {
+        if (nodeData.nodeExecution.status === "FAILED") return "#BC2F3B";
+        if (nodeData.nodeExecution.status === "COMPLETED") return "#147A4D";
+        if (nodeData.nodeExecution.status === "RUNNING") return "#625BF6";
+        if (nodeData.nodeExecution.status === "WAITING") return "#8F5A00";
+        if (nodeData.nodeExecution.status === "SKIPPED" || nodeData.nodeExecution.status === "CANCELLED") {
+          return "#C3C8D6";
+        }
+      }
+      if (isSimulateMode && nodeData.simulationResult) {
+        if (nodeData.simulationResult.status === "FAILED") return "#BC2F3B";
+        if (nodeData.simulationResult.status === "COMPLETED") return "#1D66B0";
+        if (nodeData.simulationResult.status === "SKIPPED") return "#C3C8D6";
+      }
+      return n.selected
+        ? "#625BF6"
+        : VISUAL_CATEGORY_STYLES[getVisualCategory(wfNode.type)].color;
+    },
+    [isRunsMode, isSimulateMode],
+  );
+
   return (
     <div className="relative h-full min-h-[360px] w-full flex-1 bg-[var(--bg)]">
       {connectionError && isEditable ? (
@@ -226,11 +305,11 @@ export function EditorCanvas({
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
-        onNodeClick={(_, node) => onSelectNode(node.id)}
-        onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
+        onNodeClick={handleNodeClick}
+        onEdgeClick={handleEdgeClick}
         onPaneClick={onClearSelection}
         fitView={graph.nodes.length > 0}
-        fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+        fitViewOptions={FIT_VIEW_OPTIONS}
         elevateEdgesOnSelect={false}
         deleteKeyCode={null}
         minZoom={0.25}
@@ -247,28 +326,7 @@ export function EditorCanvas({
             pannable
             zoomable
             className="!hidden !rounded-[8px] !border !border-[var(--border)] !bg-[var(--surface)] sm:!block"
-            nodeColor={(n) => {
-              const nodeData = n.data as EditorFlowNodeData | undefined;
-              const wfNode = nodeData?.workflowNode;
-              if (!wfNode) return "#C3C8D6";
-              if (isRunsMode && nodeData.nodeExecution) {
-                if (nodeData.nodeExecution.status === "FAILED") return "#BC2F3B";
-                if (nodeData.nodeExecution.status === "COMPLETED") return "#147A4D";
-                if (nodeData.nodeExecution.status === "RUNNING") return "#625BF6";
-                if (nodeData.nodeExecution.status === "WAITING") return "#8F5A00";
-                if (nodeData.nodeExecution.status === "SKIPPED" || nodeData.nodeExecution.status === "CANCELLED") {
-                  return "#C3C8D6";
-                }
-              }
-              if (isSimulateMode && nodeData.simulationResult) {
-                if (nodeData.simulationResult.status === "FAILED") return "#BC2F3B";
-                if (nodeData.simulationResult.status === "COMPLETED") return "#1D66B0";
-                if (nodeData.simulationResult.status === "SKIPPED") return "#C3C8D6";
-              }
-              return n.selected
-                ? "#625BF6"
-                : VISUAL_CATEGORY_STYLES[getVisualCategory(wfNode.type)].color;
-            }}
+            nodeColor={resolveMiniMapNodeColor}
           />
         ) : null}
       </ReactFlow>

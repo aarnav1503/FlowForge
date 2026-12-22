@@ -101,15 +101,19 @@ export function useEditorState({
   revisionRef.current = revision;
   const savedSnapshotRef = useRef(savedSnapshot);
   savedSnapshotRef.current = savedSnapshot;
+  const savedGraphRef = useRef<WorkflowDefinitionV1>(initialGraph);
   const savingRef = useRef(false);
   const pendingSaveRef = useRef(false);
   const saveStateRef = useRef(saveState);
   saveStateRef.current = saveState;
 
-  const isDirty = useMemo(
-    () => JSON.stringify(history.present) !== savedSnapshot,
-    [history.present, savedSnapshot],
-  );
+  const isDirty = useMemo(() => {
+    // O(1) short-circuit when graph reference matches last saved/loaded snapshot.
+    if (history.present === savedGraphRef.current) {
+      return false;
+    }
+    return JSON.stringify(history.present) !== savedSnapshot;
+  }, [history.present, savedSnapshot]);
 
   const validation = useMemo(() => validateEditorGraph(history.present), [history.present]);
 
@@ -162,6 +166,7 @@ export function useEditorState({
       revisionRef.current = updated.draftRevision;
       setSavedSnapshot(serialized);
       savedSnapshotRef.current = serialized;
+      savedGraphRef.current = graphToSave;
       setLastSavedAt(updated.updatedAt);
 
       const currentSerialized = JSON.stringify(graphRef.current);
@@ -447,6 +452,7 @@ export function useEditorState({
     revisionRef.current = nextRevision;
     setSavedSnapshot(serialized);
     savedSnapshotRef.current = serialized;
+    savedGraphRef.current = nextGraph;
     setSaveState("saved");
     setSaveError(null);
     setSelectedNodeId(null);

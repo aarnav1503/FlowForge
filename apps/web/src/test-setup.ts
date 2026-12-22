@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
+
+// Lazy-loaded routes resolve asynchronously in parallel Vitest jsdom workers.
+configure({ asyncUtilTimeout: 5000 });
 
 if (typeof window !== "undefined" && !window.ResizeObserver) {
   window.ResizeObserver = class ResizeObserver {

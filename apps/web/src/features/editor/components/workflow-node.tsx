@@ -1,5 +1,6 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { AlertTriangle, Ban, CheckCircle2, Clock, HelpCircle, Loader2, Minus, XCircle } from "lucide-react";
+import { memo } from "react";
 import type { ValidationIssue, WorkflowNode } from "@flowforge/workflow-schema";
 import type { NodeExecutionDto } from "@/features/executions";
 import type { SimulationNodeResultDto } from "@/features/simulation";
@@ -145,7 +146,10 @@ function getLiveNodeBadge(result: NodeExecutionDto | undefined) {
   }
 }
 
-export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>) {
+export const WorkflowCanvasNode = memo(function WorkflowCanvasNode({
+  data,
+  selected,
+}: NodeProps<EditorFlowNode>) {
   const {
     workflowNode,
     issues,
@@ -316,4 +320,4 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
       })}
     </div>
   );
-}
+});

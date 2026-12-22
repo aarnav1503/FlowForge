@@ -12,7 +12,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { HelpCircle, Minus, Pencil, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import {
   VISUAL_CATEGORY_STYLES,
@@ -66,7 +66,9 @@ const KIND_STYLE: Record<
   },
 };
 
-function DiffCanvasNode({ data, selected }: NodeProps<DiffFlowNode>) {
+const FIT_VIEW_OPTIONS = { padding: 0.25, maxZoom: 1 } as const;
+
+const DiffCanvasNode = memo(function DiffCanvasNode({ data, selected }: NodeProps<DiffFlowNode>) {
   const style = KIND_STYLE[data.kind];
   const manifest = getNodeManifest(data.nodeType, data.version);
   const category = VISUAL_CATEGORY_STYLES[getVisualCategory(data.nodeType)];
@@ -146,7 +148,7 @@ function DiffCanvasNode({ data, selected }: NodeProps<DiffFlowNode>) {
       ))}
     </div>
   );
-}
+});
 
 const nodeTypes: NodeTypes = {
   diffNode: DiffCanvasNode,
@@ -227,6 +229,17 @@ export function ProposalDiffCanvas({
     return { flowNodes: nodes, flowEdges: edges };
   }, [diff.edges, diff.nodes, selectedNodeId]);
 
+  const handleNodeClick = useCallback(
+    (_: unknown, node: DiffFlowNode) => {
+      onSelectNode(node.id);
+    },
+    [onSelectNode],
+  );
+
+  const handlePaneClick = useCallback(() => {
+    onSelectNode(null);
+  }, [onSelectNode]);
+
   return (
     <div
       aria-label="Visual graph diff canvas"
@@ -263,10 +276,10 @@ export function ProposalDiffCanvas({
         nodesDraggable={false}
         nodesConnectable={false}
         elevateEdgesOnSelect={false}
-        onNodeClick={(_, node) => onSelectNode(node.id)}
-        onPaneClick={() => onSelectNode(null)}
+        onNodeClick={handleNodeClick}
+        onPaneClick={handlePaneClick}
         fitView={flowNodes.length > 0}
-        fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+        fitViewOptions={FIT_VIEW_OPTIONS}
         deleteKeyCode={null}
         minZoom={0.25}
         maxZoom={1.75}

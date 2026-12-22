@@ -147,7 +147,7 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     vi.unstubAllGlobals();
   });
 
-  it("renders honest Integrations overview with 0 external providers and vault unavailable state", () => {
+  it("renders honest Integrations overview with 0 external providers and vault unavailable state", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ items: [], total: 0 }))));
 
     render(
@@ -158,7 +158,7 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
       </AppProviders>,
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: "Integrations" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeInTheDocument();
     expect(screen.getByText("0 external providers registered")).toBeInTheDocument();
     expect(
       screen.getByText("No concrete integration providers registered"),

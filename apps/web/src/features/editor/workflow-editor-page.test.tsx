@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "@/app/providers/app-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail } from "@/features/workflows/types";
@@ -52,6 +52,11 @@ function renderEditor(path = `/workflows/${WF_ID}`) {
 }
 
 describe("WorkflowEditorPage (Phase 15)", () => {
+  beforeAll(async () => {
+    // Pre-warm lazy route chunk so cold transform under parallel jsdom workers does not trip the 5s test timeout.
+    await import("@/features/editor");
+  });
+
   beforeEach(() => {
     Object.defineProperty(window, "innerWidth", {
       configurable: true,
@@ -66,7 +71,7 @@ describe("WorkflowEditorPage (Phase 15)", () => {
 
   it("handles invalid workflow IDs and API errors (404, 401, 403)", async () => {
     const { unmount: u1 } = renderEditor("/workflows/not-a-uuid");
-    expect(screen.getByText("Invalid workflow ID")).toBeInTheDocument();
+    expect(await screen.findByText("Invalid workflow ID")).toBeInTheDocument();
     u1();
 
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(errorResponse("WORKFLOW_NOT_FOUND", "Not found.", 404))));

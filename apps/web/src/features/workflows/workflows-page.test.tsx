@@ -88,7 +88,7 @@ describe("WorkflowsPage (Phase 14)", () => {
 
     renderWorkflows();
 
-    expect(screen.getByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Loading workflows" })).toBeInTheDocument();
 
     expect(await screen.findByText("Alpha Sync")).toBeInTheDocument();

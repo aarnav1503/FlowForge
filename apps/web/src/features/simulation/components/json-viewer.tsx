@@ -1,5 +1,5 @@
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { IconButton, StatusBadge } from "@/components/ui";
 
 export interface JsonViewerProps {
@@ -15,21 +15,40 @@ export interface JsonViewerProps {
  */
 export function JsonViewer({ label, value, present = true, truncated = false }: JsonViewerProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const isMissing = !present || value === undefined;
   const isNull = present && value === null;
-  const serialized = isMissing
-    ? ""
-    : isNull
-      ? "null"
-      : JSON.stringify(value, null, 2);
+  const serialized = useMemo(() => {
+    if (isMissing) return "";
+    if (isNull) return "null";
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return "[Unserializable value]";
+    }
+  }, [isMissing, isNull, value]);
 
   const handleCopy = async () => {
     if (!serialized) return;
     try {
       await navigator.clipboard.writeText(serialized);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1500);
     } catch {
       // Ignore clipboard failures in restricted browser contexts.
     }
