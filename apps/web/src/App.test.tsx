@@ -96,7 +96,7 @@ describe("FlowForge Phase 12 application shell", () => {
       fireEvent.click(link);
       expect(screen.getByRole("heading", { level: 1, name: route.heading })).toBeInTheDocument();
       expect(link).toHaveAttribute("aria-current", "page");
-      if (route.label === "Overview") {
+      if (route.label === "Overview" || route.label === "Workflows") {
         await screen.findByText("Authentication required");
       }
     }
@@ -149,6 +149,7 @@ describe("FlowForge Phase 12 application shell", () => {
 
     fireEvent.click(within(dialog).getByRole("link", { name: "Workflows" }));
     expect(screen.getByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
+    await screen.findByText("Authentication required");
   });
 
   it("opens command search via Ctrl+K, filters routes, and navigates", async () => {

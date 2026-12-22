@@ -6,7 +6,6 @@ import {
   Search,
   Settings,
   Sparkles,
-  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -15,6 +14,7 @@ import { EmptyState } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
 import { OverviewPage } from "@/features/overview";
+import { WorkflowsPage } from "@/features/workflows";
 import type { BreadcrumbItem } from "@/types/navigation";
 
 interface PlaceholderPageProps {
@@ -91,20 +91,7 @@ export function AppRoutes() {
     <AppShell>
       <Routes>
         <Route path="/" element={<OverviewPage />} />
-        <Route
-          path="/workflows"
-          element={
-            <PlaceholderPage
-              title="Workflows"
-              breadcrumbs={[{ label: "Overview", to: "/" }]}
-              icon={Workflow}
-              statusLabel="Not implemented"
-              emptyTitle="Workflows workspace coming next"
-              emptyDescription="Workflow listing, creation, and the visual workflow editor are outside Phase 12 scope and will connect to the existing backend workflow APIs in upcoming frontend phases."
-              primaryAction="search"
-            />
-          }
-        />
+        <Route path="/workflows" element={<WorkflowsPage />} />
         <Route
           path="/ai-builder"
           element={

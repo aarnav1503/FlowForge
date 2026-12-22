@@ -1,5 +1,13 @@
-/**
- * Workflows feature module placeholder.
- * Visual workflow editor and workflow CRUD views are intentionally deferred past Phase 12.
- */
-export {};
+export { WorkflowsPage } from "./workflows-page";
+export { useWorkflowsData } from "./use-workflows-data";
+export type {
+  CreateWorkflowInput,
+  EditableWorkflowStatus,
+  UpdateWorkflowInput,
+  WorkflowDetail,
+  WorkflowListResponse,
+  WorkflowSortOption,
+  WorkflowStatus,
+  WorkflowStatusFilter,
+  WorkflowSummary,
+} from "./types";
