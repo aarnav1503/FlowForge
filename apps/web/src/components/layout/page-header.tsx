@@ -6,6 +6,7 @@ import type { BreadcrumbItem } from "@/types/navigation";
 
 export interface PageHeaderProps {
   title: string;
+  description?: string;
   breadcrumbs?: BreadcrumbItem[];
   metadata?: ReactNode;
   actions?: ReactNode;
@@ -15,6 +16,7 @@ export interface PageHeaderProps {
 
 export function PageHeader({
   title,
+  description,
   breadcrumbs = [],
   metadata,
   actions,
@@ -56,9 +58,21 @@ export function PageHeader({
             </nav>
           ) : null}
 
-          <h1 className="ff-text-page-title truncate text-[var(--text)] max-[900px]:text-[16px] max-[900px]:leading-[24px]">
-            {title}
-          </h1>
+          <div className="flex min-w-0 flex-col">
+            <h1
+              className={cn(
+                "ff-text-page-title truncate text-[var(--text)] max-[900px]:text-[16px] max-[900px]:leading-[24px]",
+                description && "leading-[22px]",
+              )}
+            >
+              {title}
+            </h1>
+            {description ? (
+              <p className="hidden truncate text-[12px] leading-[16px] text-[var(--text-secondary)] sm:block">
+                {description}
+              </p>
+            ) : null}
+          </div>
 
           {metadata ? (
             <div className="hidden min-w-0 items-center gap-2 md:flex">{metadata}</div>

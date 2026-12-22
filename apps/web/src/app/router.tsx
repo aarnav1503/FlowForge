@@ -14,6 +14,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { EmptyState } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
+import { OverviewPage } from "@/features/overview";
 import type { BreadcrumbItem } from "@/types/navigation";
 
 interface PlaceholderPageProps {
@@ -89,19 +90,7 @@ export function AppRoutes() {
   return (
     <AppShell>
       <Routes>
-        <Route
-          path="/"
-          element={
-            <PlaceholderPage
-              title="Overview"
-              icon={LayoutDashboard}
-              statusLabel="Foundation ready"
-              emptyTitle="Application shell ready"
-              emptyDescription="The FlowForge design system, navigation shell, and routing foundation are installed. Dashboard views and live workspace data will be added in a later phase."
-              primaryAction="workflows"
-            />
-          }
-        />
+        <Route path="/" element={<OverviewPage />} />
         <Route
           path="/workflows"
           element={

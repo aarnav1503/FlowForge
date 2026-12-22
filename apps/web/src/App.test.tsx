@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppProviders } from "./app/providers/app-providers";
 import { AppRoutes } from "./app/router";
+import { clearOverviewCache } from "./features/overview";
 
 function setViewportWidth(width: number) {
   Object.defineProperty(window, "innerWidth", {
@@ -28,18 +29,32 @@ function renderWithRouter(initialEntry = "/") {
 describe("FlowForge Phase 12 application shell", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    clearOverviewCache();
     setViewportWidth(1440);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ code: "UNAUTHENTICATED", message: "Authentication is required." }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          }),
+        ),
+      ),
+    );
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     setViewportWidth(1440);
   });
 
-  it("renders branding, navigation sections, and Overview page without prototype sample data", () => {
+  it("renders branding, navigation sections, and Overview page without prototype sample data", async () => {
     const { container } = renderWithRouter("/");
 
     expect(screen.getByText("FlowForge")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+    await screen.findByText("Authentication required");
 
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     for (const label of [
@@ -61,8 +76,9 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(text).not.toMatch(/1042|1039|INV-20418/);
   });
 
-  it("navigates across all sidebar routes and updates header and active state", () => {
+  it("navigates across all sidebar routes and updates header and active state", async () => {
     renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     const routes = [
@@ -80,6 +96,9 @@ describe("FlowForge Phase 12 application shell", () => {
       fireEvent.click(link);
       expect(screen.getByRole("heading", { level: 1, name: route.heading })).toBeInTheDocument();
       expect(link).toHaveAttribute("aria-current", "page");
+      if (route.label === "Overview") {
+        await screen.findByText("Authentication required");
+      }
     }
   });
 
@@ -89,8 +108,9 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(screen.getByRole("link", { name: "Back to Overview" })).toBeInTheDocument();
   });
 
-  it("toggles sidebar collapsed and expanded state on desktop", () => {
+  it("toggles sidebar collapsed and expanded state on desktop", async () => {
     renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     const aside = screen.getByRole("complementary", { name: "Application sidebar" });
     expect(aside).toHaveAttribute("data-collapsed", "false");
@@ -107,9 +127,10 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(aside).toHaveAttribute("data-collapsed", "false");
   });
 
-  it("defaults sidebar collapsed below 1180px and exposes mobile menu trigger below 768px", () => {
+  it("defaults sidebar collapsed below 1180px and exposes mobile menu trigger below 768px", async () => {
     setViewportWidth(1024);
     const { unmount } = renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     const aside = screen.getByRole("complementary", { name: "Application sidebar" });
     expect(aside).toHaveAttribute("data-collapsed", "true");
@@ -117,6 +138,7 @@ describe("FlowForge Phase 12 application shell", () => {
 
     setViewportWidth(390);
     renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     expect(screen.queryByRole("complementary", { name: "Application sidebar" })).not.toBeInTheDocument();
     const menuTrigger = screen.getByRole("button", { name: "Open navigation menu" });
@@ -129,8 +151,9 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
   });
 
-  it("opens command search via Ctrl+K, filters routes, and navigates", () => {
+  it("opens command search via Ctrl+K, filters routes, and navigates", async () => {
     renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const dialog = screen.getByRole("dialog", { name: "Search navigation" });
@@ -143,8 +166,9 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Simulations" })).toBeInTheDocument();
   });
 
-  it("opens neutral workspace and account dialogs without fake entities", () => {
+  it("opens neutral workspace and account dialogs without fake entities", async () => {
     renderWithRouter("/");
+    await screen.findByText("Authentication required");
 
     fireEvent.click(screen.getByRole("button", { name: /Workspace/i }));
     const wsDialog = screen.getByRole("dialog", { name: "Workspace switcher" });
