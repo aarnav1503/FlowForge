@@ -1,5 +1,4 @@
 import {
-  Activity,
   FlaskConical,
   History,
   LayoutDashboard,
@@ -13,6 +12,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { EmptyState } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
+import { ExecutionsPage } from "@/features/executions";
 import { WorkflowEditorPage } from "@/features/editor";
 import { OverviewPage } from "@/features/overview";
 import { WorkflowsPage } from "@/features/workflows";
@@ -108,20 +108,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="/executions"
-          element={
-            <PlaceholderPage
-              title="Executions"
-              breadcrumbs={[{ label: "Overview", to: "/" }]}
-              icon={Activity}
-              statusLabel="Not implemented"
-              emptyTitle="Execution monitor not yet built"
-              emptyDescription="Execution timelines, node status inspection, and structured log streaming will be integrated here in a later phase."
-              primaryAction="overview"
-            />
-          }
-        />
+        <Route path="/executions" element={<ExecutionsPage />} />
         <Route
           path="/simulations"
           element={

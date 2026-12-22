@@ -15,6 +15,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { WorkflowDefinitionV1 } from "@flowforge/workflow-schema";
 import { EmptyState } from "@/components/feedback";
 import { Button, IconButton } from "@/components/ui";
+import type { ExecutionTraceOverlay } from "@/features/executions";
 import type { EditorMode, SimulationTraceOverlay } from "@/features/simulation";
 import type { EditorValidationSummary } from "../graph-utils";
 import { VISUAL_CATEGORY_STYLES, getVisualCategory } from "../node-catalog";
@@ -32,6 +33,7 @@ export interface EditorCanvasProps {
   graph: WorkflowDefinitionV1;
   mode: EditorMode;
   simulationTrace: SimulationTraceOverlay | null;
+  executionTrace: ExecutionTraceOverlay | null;
   validation: EditorValidationSummary;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
@@ -50,6 +52,7 @@ export function EditorCanvas({
   graph,
   mode,
   simulationTrace,
+  executionTrace,
   validation,
   selectedNodeId,
   selectedEdgeId,
@@ -65,6 +68,7 @@ export function EditorCanvas({
 }: EditorCanvasProps) {
   const isEditable = mode === "design";
   const isSimulateMode = mode === "simulate";
+  const isRunsMode = mode === "runs";
 
   const [dragPositions, setDragPositions] = useState<Map<string, { x: number; y: number }>>(
     () => new Map(),
@@ -86,16 +90,22 @@ export function EditorCanvas({
           issues: nodeIssues,
           isUnknown: validation.unknownNodeIds.has(node.id),
           isSimulateMode,
+          isRunsMode,
           simulationResult: isSimulateMode
             ? simulationTrace?.nodeResultsById.get(node.id)
+            : undefined,
+          nodeExecution: isRunsMode
+            ? executionTrace?.latestByNodeId.get(node.id)
             : undefined,
         },
       };
     });
   }, [
     dragPositions,
+    executionTrace,
     graph.nodes,
     isEditable,
+    isRunsMode,
     isSimulateMode,
     selectedNodeId,
     simulationTrace,
@@ -105,8 +115,10 @@ export function EditorCanvas({
 
   const flowEdges: Edge[] = useMemo(() => {
     return graph.edges.map((edge) => {
-      const isTraversed = isSimulateMode && simulationTrace?.traversedEdgeIds.has(edge.id);
-      const isUntaken = isSimulateMode && simulationTrace?.untakenEdgeIds.has(edge.id);
+      const isSimTraversed = isSimulateMode && simulationTrace?.traversedEdgeIds.has(edge.id);
+      const isSimUntaken = isSimulateMode && simulationTrace?.untakenEdgeIds.has(edge.id);
+      const isExecTraversed = isRunsMode && executionTrace?.traversedEdgeIds.has(edge.id);
+      const isExecUntaken = isRunsMode && executionTrace?.untakenEdgeIds.has(edge.id);
 
       return {
         id: edge.id,
@@ -116,26 +128,32 @@ export function EditorCanvas({
         targetHandle: edge.targetHandle,
         label: edge.label,
         selected: edge.id === selectedEdgeId,
-        style: isTraversed
+        style: isExecTraversed
           ? {
-              // Distinct simulation path styling: blue dashed (never confused with live green executions).
-              stroke: "#1D66B0",
+              // Real execution path: SOLID accent path (distinct from dashed blue simulations).
+              stroke: "#625BF6",
               strokeWidth: 2.5,
-              strokeDasharray: "8 6",
             }
-          : isUntaken
+          : isSimTraversed
             ? {
-                stroke: "#A9AFBF",
-                strokeWidth: 1.5,
-                opacity: 0.3,
+                // Simulation path: blue dashed (never confused with live executions).
+                stroke: "#1D66B0",
+                strokeWidth: 2.5,
+                strokeDasharray: "8 6",
               }
-            : {
-                stroke: edge.id === selectedEdgeId ? "#625BF6" : "#8A91A3",
-                strokeWidth: edge.id === selectedEdgeId ? 2.5 : 1.75,
-              },
+            : isExecUntaken || isSimUntaken
+              ? {
+                  stroke: "#A9AFBF",
+                  strokeWidth: 1.5,
+                  opacity: 0.3,
+                }
+              : {
+                  stroke: edge.id === selectedEdgeId ? "#625BF6" : "#8A91A3",
+                  strokeWidth: edge.id === selectedEdgeId ? 2.5 : 1.75,
+                },
       };
     });
-  }, [graph.edges, isSimulateMode, selectedEdgeId, simulationTrace]);
+  }, [executionTrace, graph.edges, isRunsMode, isSimulateMode, selectedEdgeId, simulationTrace]);
 
   const handleNodeDrag: OnNodeDrag<EditorFlowNode> = useCallback(
     (_, node, nodes) => {
@@ -233,6 +251,15 @@ export function EditorCanvas({
               const nodeData = n.data as EditorFlowNodeData | undefined;
               const wfNode = nodeData?.workflowNode;
               if (!wfNode) return "#C3C8D6";
+              if (isRunsMode && nodeData.nodeExecution) {
+                if (nodeData.nodeExecution.status === "FAILED") return "#BC2F3B";
+                if (nodeData.nodeExecution.status === "COMPLETED") return "#147A4D";
+                if (nodeData.nodeExecution.status === "RUNNING") return "#625BF6";
+                if (nodeData.nodeExecution.status === "WAITING") return "#8F5A00";
+                if (nodeData.nodeExecution.status === "SKIPPED" || nodeData.nodeExecution.status === "CANCELLED") {
+                  return "#C3C8D6";
+                }
+              }
               if (isSimulateMode && nodeData.simulationResult) {
                 if (nodeData.simulationResult.status === "FAILED") return "#BC2F3B";
                 if (nodeData.simulationResult.status === "COMPLETED") return "#1D66B0";

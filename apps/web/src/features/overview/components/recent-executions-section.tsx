@@ -119,18 +119,23 @@ export function RecentExecutionsSection({
                       className="h-[var(--table-row-height)] transition-colors hover:bg-[var(--surface-hover)]"
                     >
                       <td className="max-w-[260px] px-4 py-2">
-                        {resolvedName ? (
-                          <span className="block truncate text-[13px] leading-[20px] font-medium text-[var(--text)]">
-                            {resolvedName}
-                          </span>
-                        ) : (
-                          <span
-                            title={execution.workflowId}
-                            className="font-mono text-[12px] leading-[18px] text-[var(--text)]"
-                          >
-                            {formatShortId(execution.workflowId)}
-                          </span>
-                        )}
+                        <Link
+                          to={`/workflows/${execution.workflowId}?mode=runs&executionId=${encodeURIComponent(execution.id)}`}
+                          className="block truncate hover:text-[var(--accent)] hover:underline"
+                        >
+                          {resolvedName ? (
+                            <span className="block truncate text-[13px] leading-[20px] font-medium text-[var(--text)]">
+                              {resolvedName}
+                            </span>
+                          ) : (
+                            <span
+                              title={execution.workflowId}
+                              className="font-mono text-[12px] leading-[18px] text-[var(--text)]"
+                            >
+                              {formatShortId(execution.workflowId)}
+                            </span>
+                          )}
+                        </Link>
                       </td>
                       <td className="px-4 py-2">
                         <StatusBadge

@@ -28,6 +28,8 @@ export interface EditorToolbarProps {
   validationOpen: boolean;
   simLogsOpen: boolean;
   simTraceCount: number;
+  execLogsOpen: boolean;
+  execLogCount: number;
   inspectorOpen: boolean;
   showInspectorToggle: boolean;
   mobileMenuTrigger?: React.ReactNode;
@@ -38,6 +40,7 @@ export interface EditorToolbarProps {
   onAddNode: () => void;
   onToggleValidation: () => void;
   onToggleSimLogs: () => void;
+  onToggleExecLogs: () => void;
   onToggleInspector: () => void;
 }
 
@@ -74,6 +77,8 @@ export function EditorToolbar({
   validationOpen,
   simLogsOpen,
   simTraceCount,
+  execLogsOpen,
+  execLogCount,
   inspectorOpen,
   showInspectorToggle,
   mobileMenuTrigger,
@@ -84,6 +89,7 @@ export function EditorToolbar({
   onAddNode,
   onToggleValidation,
   onToggleSimLogs,
+  onToggleExecLogs,
   onToggleInspector,
 }: EditorToolbarProps) {
   const hasErrors = validation.errors.length > 0;
@@ -226,6 +232,18 @@ export function EditorToolbar({
             <ScrollText aria-hidden="true" />
             <span className="hidden sm:inline">
               Trace{simTraceCount > 0 ? ` (${simTraceCount})` : ""}
+            </span>
+          </Button>
+        ) : mode === "runs" ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onToggleExecLogs}
+            aria-expanded={execLogsOpen}
+          >
+            <ScrollText aria-hidden="true" />
+            <span className="hidden sm:inline">
+              Logs{execLogCount > 0 ? ` (${execLogCount})` : ""}
             </span>
           </Button>
         ) : null}

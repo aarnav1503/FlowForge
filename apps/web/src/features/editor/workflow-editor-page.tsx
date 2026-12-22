@@ -1,6 +1,6 @@
 import { Activity, AlertCircle, ArrowLeft, FlaskConical, Lock, RefreshCw, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { useAppShell } from "@/components/layout";
 import {
@@ -13,6 +13,12 @@ import {
   DialogTitle,
   StatusBadge,
 } from "@/components/ui";
+import {
+  ExecutionLogsDrawer,
+  RunsPanel,
+  buildExecutionTraceOverlay,
+  useExecutionState,
+} from "@/features/executions";
 import {
   SimulationLogsDrawer,
   SimulationPanel,
@@ -48,8 +54,16 @@ function isEditableElement(target: EventTarget | null): boolean {
   return target.isContentEditable;
 }
 
+function parseInitialMode(raw: string | null): EditorMode {
+  if (raw === "simulate" || raw === "runs") {
+    return raw;
+  }
+  return "design";
+}
+
 function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProps) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { mobileMenuTrigger } = useAppShell();
   const { isCompactViewport } = useSidebarState();
   const useDrawerInspector = isCompactViewport;
@@ -60,12 +74,21 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
     initialRevision: workflow.draftRevision,
   });
 
-  const [mode, setMode] = useState<EditorMode>("design");
+  const initialExecutionId = searchParams.get("executionId") ?? undefined;
+  const [mode, setMode] = useState<EditorMode>(() =>
+    initialExecutionId ? "runs" : parseInitialMode(searchParams.get("mode")),
+  );
   const simulation = useSimulationState(workflow.id, mode === "simulate");
+  const executionState = useExecutionState({
+    workflowId: workflow.id,
+    enabled: mode === "runs",
+    initialExecutionId,
+  });
 
   const [nodePickerOpen, setNodePickerOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
   const [simLogsOpen, setSimLogsOpen] = useState(false);
+  const [execLogsOpen, setExecLogsOpen] = useState(false);
   const [inspectorDrawerOpen, setInspectorDrawerOpen] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
@@ -79,6 +102,14 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         ? buildSimulationTraceOverlay(simulation.activeRun, editor.graph.edges)
         : null,
     [editor.graph.edges, mode, simulation.activeRun],
+  );
+
+  const executionTrace = useMemo(
+    () =>
+      mode === "runs"
+        ? buildExecutionTraceOverlay(executionState.activeExecution, editor.graph.edges)
+        : null,
+    [editor.graph.edges, executionState.activeExecution, mode],
   );
 
   const handleBack = useCallback(() => {
@@ -157,6 +188,9 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
   const selectedSimResult = editor.selectedNodeId
     ? simulationTrace?.nodeResultsById.get(editor.selectedNodeId)
     : undefined;
+  const selectedExecAttempts = editor.selectedNodeId
+    ? (executionTrace?.attemptsByNodeId.get(editor.selectedNodeId) ?? [])
+    : [];
 
   const sidePanel =
     mode === "simulate" ? (
@@ -169,16 +203,14 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         inDrawer={useDrawerInspector}
       />
     ) : mode === "runs" ? (
-      <aside
-        aria-label="Production runs panel"
-        className="flex h-full flex-col items-center justify-center bg-[var(--surface)] p-6 text-center"
-      >
-        <EmptyState
-          icon={Activity}
-          title="Runs overlay deferred"
-          description="Live production execution tracing on the canvas is not included in Phase 17. Use Executions in the sidebar or switch to Simulate for isolated dry runs."
-        />
-      </aside>
+      <RunsPanel
+        executionState={executionState}
+        workflowNodes={editor.graph.nodes}
+        selectedNodeId={editor.selectedNodeId}
+        selectedNodeAttempts={selectedExecAttempts}
+        hasExplicitEdgeHandles={executionTrace?.hasExplicitEdgeHandles ?? false}
+        inDrawer={useDrawerInspector}
+      />
     ) : (
       <EditorInspector
         node={editor.selectedNode}
@@ -211,6 +243,8 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         validationOpen={validationOpen}
         simLogsOpen={simLogsOpen}
         simTraceCount={simulation.activeRun?.traceEvents.length ?? 0}
+        execLogsOpen={execLogsOpen}
+        execLogCount={executionState.logs.length}
         inspectorOpen={inspectorDrawerOpen}
         showInspectorToggle={useDrawerInspector}
         mobileMenuTrigger={mobileMenuTrigger}
@@ -221,6 +255,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         onAddNode={() => setNodePickerOpen(true)}
         onToggleValidation={() => setValidationOpen((open) => !open)}
         onToggleSimLogs={() => setSimLogsOpen((open) => !open)}
+        onToggleExecLogs={() => setExecLogsOpen((open) => !open)}
         onToggleInspector={() => setInspectorDrawerOpen((open) => !open)}
       />
 
@@ -232,6 +267,17 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
         >
           <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
           <span>Simulation — no real external actions are performed.</span>
+        </div>
+      ) : null}
+
+      {/* Persistent Live Execution notice (distinct from Simulation dry-run banner) */}
+      {mode === "runs" ? (
+        <div
+          role="note"
+          className="flex items-center gap-2 border-b border-[var(--success-border)] bg-[var(--success-subtle)] px-4 py-1.5 text-[12px] leading-[16px] font-medium text-[var(--success)]"
+        >
+          <Activity className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Live execution — showing real workflow execution data.</span>
         </div>
       ) : null}
 
@@ -265,6 +311,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
             graph={editor.graph}
             mode={mode}
             simulationTrace={simulationTrace}
+            executionTrace={executionTrace}
             validation={editor.validation}
             selectedNodeId={editor.selectedNodeId}
             selectedEdgeId={editor.selectedEdgeId}
@@ -281,7 +328,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
             onMoveNodes={editor.moveNodes}
             onConnect={editor.connectNodes}
             onOpenNodePicker={() => setNodePickerOpen(true)}
-            hideMiniMap={mode === "simulate" && simLogsOpen}
+            hideMiniMap={(mode === "simulate" && simLogsOpen) || (mode === "runs" && execLogsOpen)}
           />
 
           {mode === "design" && validationOpen ? (
@@ -305,6 +352,27 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
               onClose={() => setSimLogsOpen(false)}
             />
           ) : null}
+
+          {mode === "runs" && execLogsOpen ? (
+            <ExecutionLogsDrawer
+              logs={executionState.logs}
+              hasMore={executionState.logsHasMore}
+              isLoading={executionState.logsLoading}
+              error={executionState.logsError}
+              levelFilter={executionState.logLevelFilter}
+              onLevelFilterChange={executionState.setLogLevelFilter}
+              nodeFilter={executionState.logNodeFilter}
+              onNodeFilterChange={executionState.setLogNodeFilter}
+              availableNodeIds={editor.graph.nodes.map((n) => n.id)}
+              onLoadMore={() => void executionState.loadMoreLogs()}
+              onRefresh={() => void executionState.refreshLogs()}
+              onFocusNode={(nodeId) => {
+                editor.selectNode(nodeId);
+                if (useDrawerInspector) setInspectorDrawerOpen(true);
+              }}
+              onClose={() => setExecLogsOpen(false)}
+            />
+          ) : null}
         </div>
 
         {/* Desktop persistent right panel */}
@@ -323,7 +391,11 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
             className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(360px,calc(100vw-24px))] translate-x-0 translate-y-0 gap-0 rounded-none border-y-0 border-r-0 p-0"
           >
             <DialogTitle className="sr-only">
-              {mode === "simulate" ? "Simulation panel" : "Node inspector"}
+              {mode === "simulate"
+                ? "Simulation panel"
+                : mode === "runs"
+                  ? "Live runs panel"
+                  : "Node inspector"}
             </DialogTitle>
             {sidePanel}
           </DialogContent>

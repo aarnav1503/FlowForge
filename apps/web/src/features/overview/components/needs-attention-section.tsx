@@ -125,7 +125,11 @@ export function NeedsAttentionSection({
                       {formatRelativeTime(timestamp)}
                     </time>
                     <Button asChild variant="secondary" size="sm">
-                      <Link to="/executions">View executions</Link>
+                      <Link
+                        to={`/workflows/${execution.workflowId}?mode=runs&executionId=${encodeURIComponent(execution.id)}`}
+                      >
+                        Inspect run
+                      </Link>
                     </Button>
                   </div>
                 </li>

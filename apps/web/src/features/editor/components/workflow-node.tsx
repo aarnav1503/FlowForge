@@ -1,6 +1,7 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, CheckCircle2, Clock, HelpCircle, Loader2, Minus, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Clock, HelpCircle, Loader2, Minus, XCircle } from "lucide-react";
 import type { ValidationIssue, WorkflowNode } from "@flowforge/workflow-schema";
+import type { NodeExecutionDto } from "@/features/executions";
 import type { SimulationNodeResultDto } from "@/features/simulation";
 import { cn } from "@/lib/utils";
 import { getNodeSubtitle } from "../graph-utils";
@@ -17,7 +18,9 @@ export interface EditorFlowNodeData extends Record<string, unknown> {
   issues: ValidationIssue[];
   isUnknown: boolean;
   isSimulateMode: boolean;
+  isRunsMode: boolean;
   simulationResult?: SimulationNodeResultDto;
+  nodeExecution?: NodeExecutionDto;
 }
 
 export type EditorFlowNode = Node<EditorFlowNodeData, "workflowNode">;
@@ -78,13 +81,86 @@ function getSimNodeBadge(result: SimulationNodeResultDto | undefined) {
   }
 }
 
+function getLiveNodeBadge(result: NodeExecutionDto | undefined) {
+  if (!result) {
+    return null;
+  }
+  switch (result.status) {
+    case "COMPLETED":
+      return {
+        label: "Succeeded",
+        icon: CheckCircle2,
+        borderClass: "border-[var(--success)]",
+        badgeClass: "border-[var(--success-border)] text-[var(--success)]",
+        faded: false,
+      };
+    case "FAILED":
+      return {
+        label: "Failed",
+        icon: XCircle,
+        borderClass: "border-[var(--error)] bg-[#fff8f8]",
+        badgeClass: "border-[var(--error-border)] text-[var(--error)]",
+        faded: false,
+      };
+    case "WAITING":
+      return {
+        label: "Waiting",
+        icon: Clock,
+        borderClass: "border-[var(--warning-border)]",
+        badgeClass: "border-[var(--warning-border)] text-[var(--warning)]",
+        faded: false,
+      };
+    case "RUNNING":
+      return {
+        label: "Running",
+        icon: Loader2,
+        borderClass: "border-[var(--accent)] ring-2 ring-[var(--accent-subtle)]",
+        badgeClass: "border-[var(--accent)] text-[var(--accent)]",
+        faded: false,
+      };
+    case "SKIPPED":
+      return {
+        label: "Skipped",
+        icon: Minus,
+        borderClass: "border-[var(--border)]",
+        badgeClass: "border-[var(--border)] text-[var(--text-secondary)]",
+        faded: true,
+      };
+    case "CANCELLED":
+      return {
+        label: "Cancelled",
+        icon: Ban,
+        borderClass: "border-[var(--border)]",
+        badgeClass: "border-[var(--border)] text-[var(--text-secondary)]",
+        faded: true,
+      };
+    default:
+      return {
+        label: "Pending",
+        icon: Clock,
+        borderClass: "border-[var(--border)]",
+        badgeClass: "border-[var(--border)] text-[var(--text-secondary)]",
+        faded: false,
+      };
+  }
+}
+
 export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>) {
-  const { workflowNode, issues, isUnknown, isSimulateMode, simulationResult } = data;
+  const {
+    workflowNode,
+    issues,
+    isUnknown,
+    isSimulateMode,
+    isRunsMode,
+    simulationResult,
+    nodeExecution,
+  } = data;
   const manifest = getNodeManifest(workflowNode.type, workflowNode.version);
   const category = VISUAL_CATEGORY_STYLES[getVisualCategory(workflowNode.type)];
   const Icon = isUnknown ? HelpCircle : getNodeIcon(manifest?.icon);
   const statusMeta = getNodeConfigStatus(workflowNode, issues, isUnknown);
   const simBadge = isSimulateMode ? getSimNodeBadge(simulationResult) : null;
+  const liveBadge = isRunsMode ? getLiveNodeBadge(nodeExecution) : null;
 
   const title = workflowNode.label || manifest?.displayName || workflowNode.type;
   const subtitle = getNodeSubtitle(workflowNode);
@@ -92,10 +168,12 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
   const inputs = manifest?.inputs ?? [];
   const outputs = manifest?.outputs ?? [];
 
-  const showDesignBadge = !isSimulateMode && statusMeta.status !== "configured";
+  const isReadOnlyMode = isSimulateMode || isRunsMode;
+  const showDesignBadge = !isReadOnlyMode && statusMeta.status !== "configured";
   const designIsError = statusMeta.status === "invalid" || statusMeta.status === "unsupported";
   const DesignStatusIcon = statusMeta.icon;
   const SimStatusIcon = simBadge?.icon;
+  const LiveStatusIcon = liveBadge?.icon;
 
   return (
     <div
@@ -103,21 +181,26 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
       data-node-type={workflowNode.type}
       data-config-status={statusMeta.status}
       data-sim-status={simulationResult?.status ?? undefined}
+      data-exec-status={nodeExecution?.status ?? undefined}
       className={cn(
         "relative flex h-[68px] w-[240px] items-center gap-3 rounded-[8px] border bg-[var(--surface)] px-3 text-left shadow-[var(--shadow-control)] transition-colors",
         isSimulateMode
           ? simBadge
             ? cn(simBadge.borderClass, simBadge.faded && "opacity-50")
             : "border-[#D9DCE6] opacity-75"
-          : designIsError
-            ? "border-[var(--error)] bg-[#fff8f8]"
-            : statusMeta.status === "incomplete"
-              ? "border-[var(--warning-border)]"
-              : "border-[#D9DCE6] hover:border-[var(--border-control)]",
+          : isRunsMode
+            ? liveBadge
+              ? cn(liveBadge.borderClass, liveBadge.faded && "opacity-55")
+              : "border-[#D9DCE6] opacity-80"
+            : designIsError
+              ? "border-[var(--error)] bg-[#fff8f8]"
+              : statusMeta.status === "incomplete"
+                ? "border-[var(--warning-border)]"
+                : "border-[#D9DCE6] hover:border-[var(--border-control)]",
         isSimulateMode && simulationResult?.status === "COMPLETED" && "border-dashed",
         isSimulateMode && simulationResult?.status === "SKIPPED" && "opacity-50",
         selected && "border-[var(--accent)] outline-2 outline-offset-[3px] outline-[var(--accent)]",
-        !isSimulateMode && workflowNode.disabled && "opacity-60",
+        !isReadOnlyMode && workflowNode.disabled && "opacity-60",
       )}
     >
       {/* Input handles */}
@@ -129,7 +212,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
             id={port.id}
             type="target"
             position={Position.Top}
-            isConnectable={!isSimulateMode}
+            isConnectable={!isReadOnlyMode}
             style={{ left: `${leftPercent}%` }}
             title={`Input: ${port.label} (${port.dataType})`}
             className="!size-2.5 !border-2 !border-[var(--surface)] !bg-[var(--border-control)] hover:!bg-[var(--accent)]"
@@ -153,6 +236,22 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
             aria-hidden="true"
           />
           <span>{simBadge.label}</span>
+        </span>
+      ) : liveBadge && LiveStatusIcon ? (
+        <span
+          className={cn(
+            "absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium",
+            liveBadge.badgeClass,
+          )}
+        >
+          <LiveStatusIcon
+            className={cn(
+              "size-3 shrink-0",
+              nodeExecution?.status === "RUNNING" && "animate-spin",
+            )}
+            aria-hidden="true"
+          />
+          <span>{liveBadge.label}</span>
         </span>
       ) : showDesignBadge ? (
         <span
@@ -199,7 +298,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
               id={port.id}
               type="source"
               position={Position.Bottom}
-              isConnectable={!isSimulateMode}
+              isConnectable={!isReadOnlyMode}
               style={{ left: `${leftPercent}%` }}
               title={`Output: ${port.label} (${port.dataType})`}
               className="!size-2.5 !border-2 !border-[var(--surface)] !bg-[var(--border-control)] hover:!bg-[var(--accent)]"

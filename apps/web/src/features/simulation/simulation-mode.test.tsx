@@ -465,8 +465,18 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows honest deferred state in Runs mode", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse(WORKFLOW))));
+  it("switches to live Runs mode (distinct from Simulate dry runs)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/executions")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], pageInfo: { hasMore: false, nextCursor: null } }),
+          );
+        }
+        return Promise.resolve(jsonResponse(WORKFLOW));
+      }),
+    );
 
     render(
       <AppProviders>
@@ -478,6 +488,9 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
 
     expect(await screen.findByText("Call CRM")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Runs" }));
-    expect(await screen.findByText("Runs overlay deferred")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Live execution — showing real workflow execution data."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Simulation — no real external actions are performed.")).not.toBeInTheDocument();
   });
 });
