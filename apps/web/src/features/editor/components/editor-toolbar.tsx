@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  History,
   PanelRight,
   Plus,
   Redo2,
@@ -10,6 +11,7 @@ import {
   Undo2,
   XCircle,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button, IconButton, StatusBadge } from "@/components/ui";
 import type { EditorMode } from "@/features/simulation";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,7 @@ import type { EditorValidationSummary } from "../graph-utils";
 import type { EditorSaveState } from "../use-editor-state";
 
 export interface EditorToolbarProps {
+  workflowId: string;
   workflowName: string;
   revision: number;
   mode: EditorMode;
@@ -66,6 +69,7 @@ function renderSaveBadge(saveState: EditorSaveState) {
 }
 
 export function EditorToolbar({
+  workflowId,
   workflowName,
   revision,
   mode,
@@ -247,6 +251,19 @@ export function EditorToolbar({
             </span>
           </Button>
         ) : null}
+
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="size-8 px-0"
+          aria-label="Version history"
+          title="Version history"
+        >
+          <Link to={`/workflows/${encodeURIComponent(workflowId)}/versions`}>
+            <History aria-hidden="true" />
+          </Link>
+        </Button>
 
         {showInspectorToggle ? (
           <IconButton

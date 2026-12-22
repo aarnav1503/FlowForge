@@ -1,6 +1,6 @@
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Eye, History, Pencil, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { IconButton, StatusBadge } from "@/components/ui";
+import { Button, IconButton, StatusBadge } from "@/components/ui";
 import { getWorkflowStatusPresentation } from "@/features/overview/status-mappers";
 import { formatRelativeTime, formatTimestamp } from "@/lib/format";
 import type { WorkflowSummary } from "../types";
@@ -100,6 +100,18 @@ export function WorkflowsTable({ workflows, onInspect, onEdit, onDelete }: Workf
 
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-1">
+                      <Button
+                        asChild
+                        size="sm"
+                        variant="ghost"
+                        className="size-7 px-0"
+                        aria-label={`Version history for ${workflow.name}`}
+                        title="Version history"
+                      >
+                        <Link to={`/workflows/${encodeURIComponent(workflow.id)}/versions`}>
+                          <History className="size-4" aria-hidden="true" />
+                        </Link>
+                      </Button>
                       <IconButton
                         size="sm"
                         variant="ghost"

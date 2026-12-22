@@ -129,6 +129,11 @@ export function WorkflowDetailsDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Close
           </Button>
+          <Button asChild variant="secondary">
+            <Link to={`/workflows/${encodeURIComponent(workflow.id)}/versions`}>
+              Version history
+            </Link>
+          </Button>
           <Button asChild variant="primary">
             <Link to={`/workflows/${encodeURIComponent(workflow.id)}`}>Open in editor</Link>
           </Button>

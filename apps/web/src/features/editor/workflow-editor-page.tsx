@@ -227,6 +227,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <EditorToolbar
+        workflowId={workflow.id}
         workflowName={workflow.name}
         revision={editor.revision}
         mode={mode}

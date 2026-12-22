@@ -1,6 +1,5 @@
 import {
   FlaskConical,
-  History,
   LayoutDashboard,
   Search,
   Settings,
@@ -14,6 +13,7 @@ import { Button, StatusBadge } from "@/components/ui";
 import { AiBuilderPage } from "@/features/ai-builder";
 import { ExecutionsPage } from "@/features/executions";
 import { SelfHealingPage } from "@/features/self-healing";
+import { VersionHistoryIndexPage, VersionHistoryPage } from "@/features/version-history";
 import { WorkflowEditorPage } from "@/features/editor";
 import { OverviewPage } from "@/features/overview";
 import { WorkflowsPage } from "@/features/workflows";
@@ -95,6 +95,7 @@ export function AppRoutes() {
         <Route path="/" element={<OverviewPage />} />
         <Route path="/workflows" element={<WorkflowsPage />} />
         <Route path="/workflows/:workflowId" element={<WorkflowEditorPage />} />
+        <Route path="/workflows/:workflowId/versions" element={<VersionHistoryPage />} />
         <Route path="/ai-builder" element={<AiBuilderPage />} />
         <Route path="/executions" element={<ExecutionsPage />} />
         <Route path="/executions/:executionId/diagnose" element={<SelfHealingPage />} />
@@ -112,20 +113,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="/version-history"
-          element={
-            <PlaceholderPage
-              title="Version History"
-              breadcrumbs={[{ label: "Overview", to: "/" }]}
-              icon={History}
-              statusLabel="Not implemented"
-              emptyTitle="Version History view not yet built"
-              emptyDescription="Immutable workflow snapshot browsing, comparison diffs, and restore flows will be implemented here in a later phase."
-              primaryAction="overview"
-            />
-          }
-        />
+        <Route path="/version-history" element={<VersionHistoryIndexPage />} />
         <Route
           path="/settings"
           element={
