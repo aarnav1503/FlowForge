@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  NodeRetryPolicy,
   WorkflowDefinitionV1,
   WorkflowEdge,
   WorkflowNode,
@@ -54,6 +55,10 @@ export interface UseEditorStateResult {
   moveNodes: (updates: Array<{ id: string; position: { x: number; y: number } }>, recordHistory?: boolean) => void;
   updateNodeMeta: (nodeId: string, patch: { label?: string; description?: string; disabled?: boolean }) => void;
   updateNodeConfig: (nodeId: string, config: Record<string, unknown>) => void;
+  updateNodeExecutionPolicy: (
+    nodeId: string,
+    patch: { retryPolicy?: NodeRetryPolicy | undefined; timeoutMs?: number | undefined },
+  ) => void;
   deleteNode: (nodeId: string) => void;
   deleteEdge: (edgeId: string) => void;
   deleteSelected: () => void;
@@ -313,6 +318,34 @@ export function useEditorState({
     [commitGraph],
   );
 
+  const updateNodeExecutionPolicy = useCallback(
+    (
+      nodeId: string,
+      patch: { retryPolicy?: NodeRetryPolicy | undefined; timeoutMs?: number | undefined },
+    ) => {
+      commitGraph((current) => ({
+        ...current,
+        nodes: current.nodes.map((node) => {
+          if (node.id !== nodeId) return node;
+          const next: WorkflowNode = { ...node };
+          if ("retryPolicy" in patch) {
+            if (patch.retryPolicy !== undefined) next.retryPolicy = patch.retryPolicy;
+            else delete next.retryPolicy;
+          }
+          if ("timeoutMs" in patch) {
+            if (patch.timeoutMs !== undefined && Number.isFinite(patch.timeoutMs)) {
+              next.timeoutMs = patch.timeoutMs;
+            } else {
+              delete next.timeoutMs;
+            }
+          }
+          return next;
+        }),
+      }));
+    },
+    [commitGraph],
+  );
+
   const deleteNode = useCallback(
     (nodeId: string) => {
       commitGraph((current) => ({
@@ -448,6 +481,7 @@ export function useEditorState({
     moveNodes,
     updateNodeMeta,
     updateNodeConfig,
+    updateNodeExecutionPolicy,
     deleteNode,
     deleteEdge,
     deleteSelected,

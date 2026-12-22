@@ -143,6 +143,7 @@ function LoadedWorkflowEditor({ workflow, onReloadFromServer }: LoadedEditorProp
       isUnknown={selectedIsUnknown}
       onUpdateMeta={editor.updateNodeMeta}
       onUpdateConfig={editor.updateNodeConfig}
+      onUpdateExecutionPolicy={editor.updateNodeExecutionPolicy}
       onDeleteNode={editor.deleteNode}
       onOpenNodePicker={() => setNodePickerOpen(true)}
     />

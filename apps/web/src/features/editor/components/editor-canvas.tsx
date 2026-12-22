@@ -64,8 +64,6 @@ export function EditorCanvas({
   const flowNodes: EditorFlowNode[] = useMemo(() => {
     return graph.nodes.map((node) => {
       const nodeIssues = validation.issuesByNodeId.get(node.id) ?? [];
-      const errorCount = nodeIssues.filter((i) => i.severity === "error").length;
-      const warningCount = nodeIssues.filter((i) => i.severity === "warning").length;
       const draggingPos = dragPositions.get(node.id);
 
       return {
@@ -75,8 +73,7 @@ export function EditorCanvas({
         selected: node.id === selectedNodeId,
         data: {
           workflowNode: node,
-          errorCount,
-          warningCount,
+          issues: nodeIssues,
           isUnknown: validation.unknownNodeIds.has(node.id),
         },
       };

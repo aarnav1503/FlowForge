@@ -1,6 +1,6 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { AlertTriangle, HelpCircle, XCircle } from "lucide-react";
-import type { WorkflowNode } from "@flowforge/workflow-schema";
+import { HelpCircle } from "lucide-react";
+import type { ValidationIssue, WorkflowNode } from "@flowforge/workflow-schema";
 import { cn } from "@/lib/utils";
 import { getNodeSubtitle } from "../graph-utils";
 import {
@@ -9,22 +9,23 @@ import {
   getNodeManifest,
   getVisualCategory,
 } from "../node-catalog";
+import { getNodeConfigStatus } from "../node-status";
 
 export interface EditorFlowNodeData extends Record<string, unknown> {
   workflowNode: WorkflowNode;
-  errorCount: number;
-  warningCount: number;
+  issues: ValidationIssue[];
   isUnknown: boolean;
 }
 
 export type EditorFlowNode = Node<EditorFlowNodeData, "workflowNode">;
 
 export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>) {
-  const { workflowNode, errorCount, warningCount, isUnknown } = data;
+  const { workflowNode, issues, isUnknown } = data;
   const manifest = getNodeManifest(workflowNode.type, workflowNode.version);
-  const categoryKey = getVisualCategory(workflowNode.type);
-  const category = VISUAL_CATEGORY_STYLES[categoryKey];
+  const category = VISUAL_CATEGORY_STYLES[getVisualCategory(workflowNode.type)];
   const Icon = isUnknown ? HelpCircle : getNodeIcon(manifest?.icon);
+  const statusMeta = getNodeConfigStatus(workflowNode, issues, isUnknown);
+  const StatusIcon = statusMeta.icon;
 
   const title = workflowNode.label || manifest?.displayName || workflowNode.type;
   const subtitle = getNodeSubtitle(workflowNode);
@@ -32,23 +33,26 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
   const inputs = manifest?.inputs ?? [];
   const outputs = manifest?.outputs ?? [];
 
-  const hasError = errorCount > 0 || isUnknown;
-  const hasWarning = !hasError && warningCount > 0;
+  const showFloatingBadge = statusMeta.status !== "configured";
+  const isError = statusMeta.status === "invalid" || statusMeta.status === "unsupported";
 
   return (
     <div
       data-node-id={workflowNode.id}
       data-node-type={workflowNode.type}
+      data-config-status={statusMeta.status}
       className={cn(
         "relative flex h-[68px] w-[240px] items-center gap-3 rounded-[8px] border bg-[var(--surface)] px-3 text-left shadow-[var(--shadow-control)] transition-colors",
-        hasError
+        isError
           ? "border-[var(--error)] bg-[#fff8f8]"
-          : "border-[#D9DCE6] hover:border-[var(--border-control)]",
+          : statusMeta.status === "incomplete"
+            ? "border-[var(--warning-border)]"
+            : "border-[#D9DCE6] hover:border-[var(--border-control)]",
         selected && "border-[var(--accent)] outline-2 outline-offset-[3px] outline-[var(--accent)]",
         workflowNode.disabled && "opacity-60",
       )}
     >
-      {/* Input handles (top edge, evenly spaced across node width) */}
+      {/* Input handles */}
       {inputs.map((port, index) => {
         const leftPercent = ((index + 1) / (inputs.length + 1)) * 100;
         return (
@@ -64,16 +68,18 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
         );
       })}
 
-      {/* Semantic status badge (floating top-right, colour + icon + text) */}
-      {hasError ? (
-        <span className="absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border border-[var(--error-border)] bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium text-[var(--error)]">
-          <XCircle className="size-3 shrink-0" aria-hidden="true" />
-          <span>{isUnknown ? "Unsupported" : `${errorCount} error${errorCount === 1 ? "" : "s"}`}</span>
-        </span>
-      ) : hasWarning ? (
-        <span className="absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border border-[var(--warning-border)] bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium text-[var(--warning)]">
-          <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
-          <span>{`${warningCount} warning${warningCount === 1 ? "" : "s"}`}</span>
+      {/* Semantic status badge for incomplete / invalid / unsupported nodes */}
+      {showFloatingBadge ? (
+        <span
+          className={cn(
+            "absolute -top-[11px] right-2 inline-flex items-center gap-1 rounded-[4px] border bg-[var(--surface)] px-1.5 py-0.5 text-[12px] leading-[14px] font-medium",
+            isError
+              ? "border-[var(--error-border)] text-[var(--error)]"
+              : "border-[var(--warning-border)] text-[var(--warning)]",
+          )}
+        >
+          <StatusIcon className="size-3 shrink-0" aria-hidden="true" />
+          <span>{statusMeta.label}</span>
         </span>
       ) : null}
 
@@ -99,7 +105,7 @@ export function WorkflowCanvasNode({ data, selected }: NodeProps<EditorFlowNode>
         </span>
       </div>
 
-      {/* Output handles (bottom edge, evenly spaced; show branch labels for multi-output nodes like Condition) */}
+      {/* Output handles */}
       {outputs.map((port, index) => {
         const leftPercent = ((index + 1) / (outputs.length + 1)) * 100;
         return (

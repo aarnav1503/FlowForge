@@ -110,12 +110,12 @@ describe("WorkflowEditorPage (Phase 15)", () => {
 
     // Node is inserted, selected in inspector, and marks unsaved changes
     expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
-    const urlInput = screen.getByLabelText("URL");
+    const urlInput = screen.getByLabelText(/^URL/);
     fireEvent.change(urlInput, { target: { value: "https://api.example.com/orders" } });
 
     // Typing Backspace inside input must NOT delete the selected node
     fireEvent.keyDown(urlInput, { key: "Backspace" });
-    expect(screen.getByLabelText("URL")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^URL/)).toBeInTheDocument();
 
     // Unsaved leave confirmation dialog when clicking Back to workflows
     fireEvent.click(screen.getByRole("button", { name: "Back to workflows" }));

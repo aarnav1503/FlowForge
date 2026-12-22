@@ -9,18 +9,28 @@ export interface ValidationDrawerProps {
 }
 
 export function ValidationDrawer({ validation, onFocusNode, onClose }: ValidationDrawerProps) {
-  const allIssues = [...validation.errors, ...validation.warnings];
+  // Deduplicate identical issues across graph and config validators.
+  const seen = new Set<string>();
+  const allIssues = [...validation.errors, ...validation.warnings].filter((issue) => {
+    const key = `${issue.severity}|${issue.code}|${issue.nodeId ?? ""}|${issue.fieldPath ?? ""}|${issue.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const errorCount = allIssues.filter((i) => i.severity === "error").length;
+  const warningCount = allIssues.filter((i) => i.severity === "warning").length;
 
   return (
     <section
       aria-label="Graph validation results"
-      className="flex max-h-[180px] flex-col border-t border-[var(--border)] bg-[var(--surface)]"
+      className="flex max-h-[192px] flex-col border-t border-[var(--border)] bg-[var(--surface)]"
     >
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
         <div className="flex items-center gap-2 text-[12px] leading-[16px] font-medium text-[var(--text)]">
           <span>Validation</span>
           <span className="text-[var(--text-secondary)]">
-            ({validation.errors.length} errors, {validation.warnings.length} warnings)
+            ({errorCount} errors, {warningCount} warnings)
           </span>
         </div>
         <IconButton size="sm" variant="ghost" aria-label="Close validation panel" onClick={onClose}>
@@ -61,7 +71,7 @@ export function ValidationDrawer({ validation, onFocusNode, onClose }: Validatio
               );
 
               return (
-                <li key={`${issue.code}-${issue.nodeId ?? ""}-${index}`}>
+                <li key={`${issue.code}-${issue.nodeId ?? ""}-${issue.fieldPath ?? ""}-${index}`}>
                   {issue.nodeId ? (
                     <button
                       type="button"
