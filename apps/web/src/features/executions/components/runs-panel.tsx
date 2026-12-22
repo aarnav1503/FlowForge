@@ -11,9 +11,11 @@ import {
   Play,
   RefreshCw,
   Square,
+  Stethoscope,
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Button,
   Dialog,
@@ -286,6 +288,15 @@ export function RunsPanel({
                     <span>Refresh</span>
                   </Button>
                 </div>
+              ) : activeExec.status === "FAILED" || activeExec.status === "CANCELLED" ? (
+                <div className="pt-1">
+                  <Button asChild size="sm" variant="secondary">
+                    <Link to={`/executions/${encodeURIComponent(activeExec.id)}/diagnose`}>
+                      <Stethoscope aria-hidden="true" />
+                      <span>Diagnose failure</span>
+                    </Link>
+                  </Button>
+                </div>
               ) : null}
 
               {executionState.cancelError ? (
@@ -454,6 +465,19 @@ export function RunsPanel({
                       ) : null}
                       <span>{activeAttempt.errorMessage}</span>
                     </div>
+                  ) : null}
+
+                  {activeExec &&
+                  activeAttempt.status === "FAILED" &&
+                  (activeExec.status === "FAILED" || activeExec.status === "CANCELLED") ? (
+                    <Button asChild size="sm" variant="secondary">
+                      <Link
+                        to={`/executions/${encodeURIComponent(activeExec.id)}/diagnose?focusNodeId=${encodeURIComponent(activeAttempt.nodeId)}`}
+                      >
+                        <Stethoscope aria-hidden="true" />
+                        <span>Diagnose this node</span>
+                      </Link>
+                    </Button>
                   ) : null}
 
                   <JsonViewer
