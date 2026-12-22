@@ -1,0 +1,111 @@
+:root {
+  /* Core surfaces & borders */
+  --bg: #F6F7FB;
+  --surface: #FFFFFF;
+  --surface-hover: #F1F2F8;
+  --border: #E7E9F0;
+  --border-control: #8A91A3;
+
+  /* Text & icons */
+  --text: #202534;
+  --text-secondary: #5F687A;
+  --icon-muted: #7B8496;
+
+  /* Accent (primary action & selection) */
+  --accent: #625BF6;
+  --accent-hover: #5149E0;
+  --accent-subtle: #EFEEFE;
+
+  /* Sidebar */
+  --sidebar: #151923;
+  --sidebar-raised: #222838;
+  --sidebar-text: #C3C8D6;
+  --sidebar-muted: #8F97AA;
+  --sidebar-border: #252B3B;
+  --sidebar-focus: #A9A4FF;
+  --sidebar-active-icon: #A9A4FF;
+
+  /* Semantic statuses (always pair with icon + text) */
+  --success: #147A4D;
+  --success-subtle: #EAF6F0;
+  --success-border: #B3DEC9;
+
+  --warning: #8F5A00;
+  --warning-subtle: #FDF5E6;
+  --warning-border: #E9CCA0;
+
+  --error: #BC2F3B;
+  --error-subtle: #FCECEE;
+  --error-border: #EAB9BF;
+
+  --information: #1D66B0;
+  --information-subtle: #EAF2FB;
+  --information-border: #B3CEF0;
+
+  /* Backdrop & elevation */
+  --backdrop: rgba(21, 25, 35, 0.4);
+  --shadow-control: 0 1px 2px rgba(21, 25, 35, 0.04);
+  --shadow-dialog: 0 16px 48px rgba(21, 25, 35, 0.2);
+
+  /* Typography */
+  --font-sans: "Geist", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-dialog: 12px;
+
+  /* Layout dimensions (4px scale) */
+  --sidebar-width: 232px;
+  --sidebar-collapsed-width: 56px;
+  --header-height: 56px;
+  --control-height: 32px;
+  --table-row-height: 40px;
+  --inspector-width: 360px;
+
+  /* Spacing scale (4px increments) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-border-control: var(--border-control);
+
+  --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
+  --color-icon-muted: var(--icon-muted);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-subtle: var(--accent-subtle);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-raised: var(--sidebar-raised);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-information: var(--information);
+
+  --radius-tag: var(--radius-tag);
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-dialog: var(--radius-dialog);
+}

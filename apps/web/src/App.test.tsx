@@ -1,35 +1,158 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AppProviders } from "./app/providers/app-providers";
+import { AppRoutes } from "./app/router";
 
-describe("App Phase 1 shell", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: width,
+  });
+  act(() => {
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+function renderWithRouter(initialEntry = "/") {
+  return render(
+    <AppProviders>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+}
+
+describe("FlowForge Phase 12 application shell", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setViewportWidth(1440);
   });
 
-  it("renders FlowForge header and fetches health endpoints", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) => {
-        if (url.endsWith("/health/live")) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ status: "ok" }), { status: 200 }),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              status: "ready",
-              checks: { database: { status: "up" }, redis: { status: "up" } },
-            }),
-            { status: 200 },
-          ),
-        );
-      }),
-    );
+  afterEach(() => {
+    setViewportWidth(1440);
+  });
 
-    render(<App />);
-    expect(screen.getByRole("heading", { name: "FlowForge" })).toBeInTheDocument();
-    expect(await screen.findAllByText("up")).toHaveLength(2);
+  it("renders branding, navigation sections, and Overview page without prototype sample data", () => {
+    const { container } = renderWithRouter("/");
+
+    expect(screen.getByText("FlowForge")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    for (const label of [
+      "Overview",
+      "Workflows",
+      "AI Builder",
+      "Executions",
+      "Simulations",
+      "Version History",
+      "Settings",
+    ]) {
+      expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
+    }
+
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/Invoice approval/i);
+    expect(text).not.toMatch(/Northwind/i);
+    expect(text).not.toMatch(/Priya Sharma/i);
+    expect(text).not.toMatch(/1042|1039|INV-20418/);
+  });
+
+  it("navigates across all sidebar routes and updates header and active state", () => {
+    renderWithRouter("/");
+
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    const routes = [
+      { label: "Workflows", heading: "Workflows" },
+      { label: "AI Builder", heading: "AI Builder" },
+      { label: "Executions", heading: "Executions" },
+      { label: "Simulations", heading: "Simulations" },
+      { label: "Version History", heading: "Version History" },
+      { label: "Settings", heading: "Settings" },
+      { label: "Overview", heading: "Overview" },
+    ];
+
+    for (const route of routes) {
+      const link = within(nav).getByRole("link", { name: route.label });
+      fireEvent.click(link);
+      expect(screen.getByRole("heading", { level: 1, name: route.heading })).toBeInTheDocument();
+      expect(link).toHaveAttribute("aria-current", "page");
+    }
+  });
+
+  it("renders a clean not-found page for unknown routes", () => {
+    renderWithRouter("/does-not-exist");
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Overview" })).toBeInTheDocument();
+  });
+
+  it("toggles sidebar collapsed and expanded state on desktop", () => {
+    renderWithRouter("/");
+
+    const aside = screen.getByRole("complementary", { name: "Application sidebar" });
+    expect(aside).toHaveAttribute("data-collapsed", "false");
+
+    const collapseButton = screen.getByRole("button", { name: "Collapse sidebar" });
+    expect(collapseButton).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(collapseButton);
+
+    expect(aside).toHaveAttribute("data-collapsed", "true");
+    const expandButton = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(expandButton).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(expandButton);
+    expect(aside).toHaveAttribute("data-collapsed", "false");
+  });
+
+  it("defaults sidebar collapsed below 1180px and exposes mobile menu trigger below 768px", () => {
+    setViewportWidth(1024);
+    const { unmount } = renderWithRouter("/");
+
+    const aside = screen.getByRole("complementary", { name: "Application sidebar" });
+    expect(aside).toHaveAttribute("data-collapsed", "true");
+    unmount();
+
+    setViewportWidth(390);
+    renderWithRouter("/");
+
+    expect(screen.queryByRole("complementary", { name: "Application sidebar" })).not.toBeInTheDocument();
+    const menuTrigger = screen.getByRole("button", { name: "Open navigation menu" });
+    fireEvent.click(menuTrigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Navigation menu" });
+    expect(within(dialog).getByRole("link", { name: "Workflows" })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("link", { name: "Workflows" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
+  });
+
+  it("opens command search via Ctrl+K, filters routes, and navigates", () => {
+    renderWithRouter("/");
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Search navigation" });
+    const input = within(dialog).getByRole("textbox", { name: "Search sections" });
+
+    fireEvent.change(input, { target: { value: "Simul" } });
+    expect(within(dialog).queryByRole("button", { name: /Workflows/i })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Simulations/i }));
+    expect(screen.getByRole("heading", { level: 1, name: "Simulations" })).toBeInTheDocument();
+  });
+
+  it("opens neutral workspace and account dialogs without fake entities", () => {
+    renderWithRouter("/");
+
+    fireEvent.click(screen.getByRole("button", { name: /Workspace/i }));
+    const wsDialog = screen.getByRole("dialog", { name: "Workspace switcher" });
+    expect(within(wsDialog).getByText(/No workspace session is connected/i)).toBeInTheDocument();
+    fireEvent.click(within(wsDialog).getByRole("button", { name: "Close" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Account/i }));
+    const accountDialog = screen.getByRole("dialog", { name: "Account" });
+    expect(within(accountDialog).getByText(/Authentication is not connected/i)).toBeInTheDocument();
   });
 });
