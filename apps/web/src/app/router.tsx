@@ -10,6 +10,9 @@ import { Link, Route, Routes, useLocation } from "react-router-dom";
 import { EmptyState, LoadingState, RouteErrorBoundary } from "@/components/feedback";
 import { AppShell, PageHeader, useAppShell } from "@/components/layout";
 import { Button, StatusBadge } from "@/components/ui";
+import { LoginPage } from "@/features/auth/login-page";
+import { RegisterPage } from "@/features/auth/register-page";
+import { PublicOnly, RequireAuth } from "@/features/auth/require-auth";
 import { OverviewPage } from "@/features/overview";
 import type { BreadcrumbItem } from "@/types/navigation";
 
@@ -120,6 +123,37 @@ function PlaceholderPage({
 }
 
 export function AppRoutes() {
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          <PublicOnly>
+            <LoginPage />
+          </PublicOnly>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <PublicOnly>
+            <RegisterPage />
+          </PublicOnly>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <RequireAuth>
+            <ShellRoutes />
+          </RequireAuth>
+        }
+      />
+    </Routes>
+  );
+}
+
+function ShellRoutes() {
   const location = useLocation();
 
   return (
@@ -159,7 +193,7 @@ export function AppRoutes() {
                   icon={Settings}
                   statusLabel="Not configured"
                   emptyTitle="Settings not yet connected"
-                  emptyDescription="Workspace preferences, account controls, and integration configuration will be added once authentication and settings views are implemented."
+                  emptyDescription="Workspace preferences and integration configuration will be added once settings views are implemented."
                   primaryAction="overview"
                 />
               }

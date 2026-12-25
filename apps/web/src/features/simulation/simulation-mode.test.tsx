@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail } from "@/features/workflows/types";
 import { JsonViewer } from "./components/json-viewer";
@@ -175,23 +175,23 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
 
   it("distinguishes missing data, literal null, empty objects, and truncated outputs in JsonViewer", () => {
     const { rerender } = render(
-      <AppProviders>
+      <SignedInProviders>
         <JsonViewer label="Output" value={undefined} present={false} />
-      </AppProviders>,
+      </SignedInProviders>,
     );
     expect(screen.getByText("No data recorded.")).toBeInTheDocument();
 
     rerender(
-      <AppProviders>
+      <SignedInProviders>
         <JsonViewer label="Output" value={null} present={true} />
-      </AppProviders>,
+      </SignedInProviders>,
     );
     expect(screen.getByText("null")).toBeInTheDocument();
 
     rerender(
-      <AppProviders>
+      <SignedInProviders>
         <JsonViewer label="Output" value={{}} present={true} truncated />
-      </AppProviders>,
+      </SignedInProviders>,
     );
     expect(screen.getByText("{}")).toBeInTheDocument();
     expect(screen.getByText("Truncated")).toBeInTheDocument();
@@ -236,11 +236,11 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Call CRM")).toBeInTheDocument();
@@ -333,11 +333,11 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Call CRM")).toBeInTheDocument();
@@ -445,11 +445,11 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Call CRM")).toBeInTheDocument();
@@ -479,11 +479,11 @@ describe("Phase 17 — Simulation UI & Visual Execution Tracing", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Call CRM")).toBeInTheDocument();

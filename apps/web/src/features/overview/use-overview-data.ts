@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isUnauthenticatedError } from "@/lib/api-client";
+import { onSessionEnd } from "@/lib/session-events";
 import {
   FAILED_ATTENTION_LIMIT,
   fetchFailedAttentionExecutions,
@@ -25,6 +26,8 @@ const overviewCache = new Map<string, OverviewCacheEntry>();
 export function clearOverviewCache(): void {
   overviewCache.clear();
 }
+
+onSessionEnd(clearOverviewCache);
 
 function toError(reason: unknown): Error {
   if (reason instanceof Error) {

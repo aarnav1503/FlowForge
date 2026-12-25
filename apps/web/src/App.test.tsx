@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "./app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "./app/router";
 import { clearOverviewCache } from "./features/overview";
 
@@ -18,11 +18,11 @@ function setViewportWidth(width: number) {
 
 function renderWithRouter(initialEntry = "/") {
   return render(
-    <AppProviders>
+    <SignedInProviders>
       <MemoryRouter initialEntries={[initialEntry]}>
         <AppRoutes />
       </MemoryRouter>
-    </AppProviders>,
+    </SignedInProviders>,
   );
 }
 
@@ -169,17 +169,19 @@ describe("FlowForge Phase 12 application shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Simulations" })).toBeInTheDocument();
   });
 
-  it("opens neutral workspace and account dialogs without fake entities", async () => {
+  it("shows the signed-in workspace and account in the sidebar dialogs", async () => {
     renderWithRouter("/");
     await screen.findByText("Authentication required");
 
     fireEvent.click(screen.getByRole("button", { name: /Workspace/i }));
-    const wsDialog = screen.getByRole("dialog", { name: "Workspace switcher" });
-    expect(within(wsDialog).getByText(/No workspace session is connected/i)).toBeInTheDocument();
+    const wsDialog = screen.getByRole("dialog", { name: "Workspaces" });
+    expect(within(wsDialog).getByText("Test User's Workspace")).toBeInTheDocument();
+    expect(within(wsDialog).getByText("Owner")).toBeInTheDocument();
     fireEvent.click(within(wsDialog).getByRole("button", { name: "Close" }));
 
     fireEvent.click(screen.getByRole("button", { name: /Account/i }));
     const accountDialog = screen.getByRole("dialog", { name: "Account" });
-    expect(within(accountDialog).getByText(/Authentication is not connected/i)).toBeInTheDocument();
+    expect(within(accountDialog).getByText(/test\.user@flowforge\.test/)).toBeInTheDocument();
+    expect(within(accountDialog).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 });

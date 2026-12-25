@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail, WorkflowListResponse, WorkflowSummary } from "./types";
 
@@ -60,11 +60,11 @@ function errorResponse(code: string, message: string, status: number) {
 
 function renderWorkflows() {
   return render(
-    <AppProviders>
+    <SignedInProviders>
       <MemoryRouter initialEntries={["/workflows"]}>
         <AppRoutes />
       </MemoryRouter>
-    </AppProviders>,
+    </SignedInProviders>,
   );
 }
 
@@ -74,6 +74,11 @@ describe("WorkflowsPage (Phase 14)", () => {
   });
 
   it("renders populated workflows table, loading state, and inspects details via GET /workflows/:id", async () => {
+    // Hold the list response back so the loading state stays on screen until it has been checked.
+    let releaseList = () => {};
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (url.includes(`/workflows/${WF_ALPHA.id}`) && (!init?.method || init.method === "GET")) {
         return Promise.resolve(jsonResponse(WF_DETAIL));
@@ -82,7 +87,7 @@ describe("WorkflowsPage (Phase 14)", () => {
         items: [WF_ALPHA, WF_ZETA],
         pageInfo: { hasMore: false, nextCursor: null },
       };
-      return Promise.resolve(jsonResponse(list));
+      return listHeld.then(() => jsonResponse(list));
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -90,6 +95,7 @@ describe("WorkflowsPage (Phase 14)", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Loading workflows" })).toBeInTheDocument();
+    releaseList();
 
     expect(await screen.findByText("Alpha Sync")).toBeInTheDocument();
     expect(screen.getByText("Zeta Cleanup")).toBeInTheDocument();

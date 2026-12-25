@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { AiWorkflowProposalDto } from "./types";
 
@@ -120,11 +120,11 @@ describe("Phase 19 — AI Workflow Builder", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/ai-builder"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByRole("heading", { name: "AI Workflow Builder" })).toBeInTheDocument();
@@ -192,11 +192,11 @@ describe("Phase 19 — AI Workflow Builder", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/ai-builder"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const input = await screen.findByLabelText("Describe your automation");
@@ -233,11 +233,11 @@ describe("Phase 19 — AI Workflow Builder", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/ai-builder"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const input = await screen.findByLabelText("Describe your automation");
@@ -338,11 +338,11 @@ describe("Phase 19 — AI Workflow Builder", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/ai-builder"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const input = await screen.findByLabelText("Describe your automation");

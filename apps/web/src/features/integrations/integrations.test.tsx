@@ -3,7 +3,7 @@ import type { WorkflowSummary } from "@/features/workflows/types";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { TriggerDto, TriggerWithOneTimeSecretDto, WebhookDeliveryDto } from "./types";
 
@@ -151,11 +151,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ items: [], total: 0 }))));
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/integrations"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByRole("heading", { level: 1, name: "Integrations" })).toBeInTheDocument();
@@ -181,11 +181,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/integrations?tab=registry"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Live API registry")).toBeInTheDocument();
@@ -215,11 +215,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/integrations?tab=registry"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Static manifest package")).toBeInTheDocument();
@@ -263,11 +263,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/integrations?tab=triggers&workflowId=${WF_1}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Order Created Webhook")).toBeInTheDocument();
@@ -321,11 +321,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/integrations?tab=triggers&workflowId=${WF_1}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("No live triggers registered")).toBeInTheDocument();
@@ -359,11 +359,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/integrations?tab=triggers&workflowId=${WF_1}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const select = await screen.findByRole("combobox", { name: "Workflow" });
@@ -397,11 +397,11 @@ describe("Phase 23 — Triggers, Integrations & Connection Management UI", () =>
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/integrations?tab=triggers&workflowId=${WF_1}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Access denied")).toBeInTheDocument();

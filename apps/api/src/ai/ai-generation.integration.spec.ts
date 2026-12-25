@@ -5,7 +5,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { API_VERSION_PREFIX } from "@flowforge/shared";
 import cookieParser from "cookie-parser";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../app.module";
 import { API_ENV_TOKEN, type ApiEnv } from "../env";
 import { NodesService } from "../nodes/nodes.service";
@@ -410,6 +410,8 @@ describe("Phase 8 AI Workflow Generation API (Integration & Security)", () => {
     const prevLimit = env.AI_RATE_LIMIT_PER_MIN;
     env.AI_RATE_LIMIT_PER_MIN = 2;
     nextBehavior = async () => VALID_PROPOSAL_JSON;
+    // The limit is counted per clock minute, so keep all three requests in the same one.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
 
     try {
       const r1 = await request(app.getHttpServer())
@@ -431,6 +433,7 @@ describe("Phase 8 AI Workflow Generation API (Integration & Security)", () => {
       expect(r3.body.error.code).toBe("AI_RATE_LIMITED");
     } finally {
       env.AI_RATE_LIMIT_PER_MIN = prevLimit;
+      clock.mockRestore();
     }
   });
 });

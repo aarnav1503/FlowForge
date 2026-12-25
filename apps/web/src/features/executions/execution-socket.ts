@@ -1,4 +1,6 @@
 import { io } from "socket.io-client";
+import { getSessionMarker, refreshSession } from "@/lib/api-client";
+import { onSessionEnd } from "@/lib/session-events";
 import { getRealtimeOrigin } from "./executions-api";
 import {
   REALTIME_EVENTS,
@@ -67,9 +69,38 @@ export class ExecutionRealtimeClient {
   private readonly stateListeners = new Set<(state: RealtimeConnectionState) => void>();
   private readonly subscriptions = new Map<string, ExecutionEntry>();
   private hasConnectedOnce = false;
+  private readonly refresh: (markerBeforeFailure: string) => Promise<boolean>;
+  private markerAtConnect = "";
+  private authRetried = false;
 
-  constructor(socketFactory: SocketFactory = defaultSocketFactory) {
+  constructor(
+    socketFactory: SocketFactory = defaultSocketFactory,
+    refresh: (markerBeforeFailure: string) => Promise<boolean> = refreshSession,
+  ) {
     this.socketFactory = socketFactory;
+    this.refresh = refresh;
+  }
+
+  private connectSocket(socket: SocketLike): void {
+    this.markerAtConnect = getSessionMarker();
+    socket.connect();
+  }
+
+  /**
+   * The gateway checks the access cookie only during the handshake, and Socket.IO
+   * does not retry a rejected handshake by itself: renew the session, then connect once.
+   */
+  private async recoverFromAuthRejection(socket: SocketLike): Promise<void> {
+    this.authRetried = true;
+    this.setState("reconnecting");
+    const renewed = await this.refresh(this.markerAtConnect).catch(() => false);
+    if (this.socket !== socket || this.subscriptions.size === 0) return;
+    if (renewed) {
+      this.connectSocket(socket);
+    } else {
+      this.authRetried = false;
+      this.setState("unavailable");
+    }
   }
 
   getState(): RealtimeConnectionState {
@@ -101,6 +132,7 @@ export class ExecutionRealtimeClient {
     socket.on("connect", () => {
       const isReconnect = this.hasConnectedOnce;
       this.hasConnectedOnce = true;
+      this.authRetried = false;
       this.setState("connected");
       // Always subscribe (or re-subscribe with afterSeq on reconnect) active executions.
       for (const [executionId, entry] of this.subscriptions.entries()) {
@@ -116,11 +148,17 @@ export class ExecutionRealtimeClient {
       }
     });
 
-    socket.on("connect_error", () => {
+    socket.on("connect_error", (error: unknown) => {
+      const rejected = (error as { message?: unknown } | undefined)?.message === "UNAUTHORIZED";
+      if (rejected && !this.authRetried) {
+        void this.recoverFromAuthRejection(socket);
+        return;
+      }
       this.setState(this.hasConnectedOnce ? "reconnecting" : "unavailable");
     });
 
     socket.io.on("reconnect_attempt", () => {
+      this.markerAtConnect = getSessionMarker();
       this.setState("reconnecting");
     });
 
@@ -206,7 +244,7 @@ export class ExecutionRealtimeClient {
       if (this.state === "disconnected") {
         this.setState("connecting");
       }
-      socket.connect();
+      this.connectSocket(socket);
     } else if (isNewEntry) {
       this.emitSubscribe(executionId, afterSeq > 0 ? afterSeq : undefined);
     }
@@ -256,3 +294,9 @@ export function getSharedRealtimeClient(): ExecutionRealtimeClient {
   }
   return sharedClient;
 }
+
+// Signing out must close the authenticated connection and forget its subscriptions.
+onSessionEnd(() => {
+  sharedClient?.dispose();
+  sharedClient = null;
+});

@@ -20,11 +20,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth-provider";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types/navigation";
 import { NAV_ITEMS } from "./nav-config";
 
-function FlowForgeLogoMark() {
+function formatRole(role: string): string {
+  return role.charAt(0) + role.slice(1).toLowerCase();
+}
+
+export function FlowForgeLogoMark() {
   return (
     <span
       className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent)] text-white"
@@ -85,6 +90,22 @@ export function Sidebar({
 }: SidebarProps) {
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const { user, workspace, workspaces, logout } = useAuth();
+  const workspaceName = workspace?.name ?? "No workspace";
+  const accountName = user?.displayName ?? "Account";
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    try {
+      await logout();
+    } catch {
+      setSignOutError("Sign out failed, so you are still signed in. Please try again.");
+      setSigningOut(false);
+    }
+  };
 
   const primaryItems = NAV_ITEMS.filter((item) => item.group === "primary");
   const monitorItems = NAV_ITEMS.filter((item) => item.group === "monitor");
@@ -161,7 +182,7 @@ export function Sidebar({
         </div>
 
         {/* Workspace switcher */}
-        <SidebarTooltip enabled={collapsed} label="Workspace (not connected)">
+        <SidebarTooltip enabled={collapsed} label={`Workspace: ${workspaceName}`}>
           <button
             type="button"
             onClick={() => setWorkspaceDialogOpen(true)}
@@ -175,14 +196,16 @@ export function Sidebar({
               className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-[var(--sidebar-raised)] text-[12px] leading-[16px] font-semibold text-white"
               aria-hidden="true"
             >
-              W
+              {workspaceName.charAt(0).toUpperCase()}
             </span>
             {!collapsed ? (
               <>
                 <span className="grid min-w-0 flex-1 leading-[16px]">
-                  <span className="truncate text-[13px] font-medium text-white">Workspace</span>
+                  <span className="truncate text-[13px] font-medium text-white">
+                    {workspaceName}
+                  </span>
                   <span className="truncate text-[12px] text-[var(--sidebar-muted)]">
-                    Not connected
+                    {workspace ? `${formatRole(workspace.role)} workspace` : "Workspace"}
                   </span>
                 </span>
                 <ChevronsUpDown
@@ -266,11 +289,11 @@ export function Sidebar({
             </SidebarTooltip>
           ) : null}
 
-          <SidebarTooltip enabled={collapsed} label="Account (not signed in)">
+          <SidebarTooltip enabled={collapsed} label={`Account: ${accountName}`}>
             <button
               type="button"
               onClick={() => setProfileDialogOpen(true)}
-              aria-label={collapsed ? "Account" : undefined}
+              aria-label={`Account: ${accountName}`}
               className={cn(
                 "flex h-11 w-full cursor-pointer items-center rounded-[6px] text-left transition-colors hover:bg-[var(--sidebar-raised)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sidebar-focus)]",
                 collapsed ? "justify-center px-0" : "gap-2.5 px-2",
@@ -285,9 +308,11 @@ export function Sidebar({
               {!collapsed ? (
                 <>
                   <span className="grid min-w-0 flex-1 leading-[16px]">
-                    <span className="truncate text-[13px] font-medium text-white">Account</span>
+                    <span className="truncate text-[13px] font-medium text-white">
+                      {accountName}
+                    </span>
                     <span className="truncate text-[12px] text-[var(--sidebar-muted)]">
-                      Not signed in
+                      {user?.email}
                     </span>
                   </span>
                   <MoreHorizontal
@@ -304,12 +329,23 @@ export function Sidebar({
       <Dialog open={workspaceDialogOpen} onOpenChange={setWorkspaceDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Workspace switcher</DialogTitle>
+            <DialogTitle>Workspaces</DialogTitle>
             <DialogDescription>
-              No workspace session is connected yet. Workspace selection will be wired when
-              authentication is integrated.
+              You are working in {workspaceName}. Switching workspaces is not available yet.
             </DialogDescription>
           </DialogHeader>
+          <ul className="flex flex-col gap-1">
+            {workspaces.map((item) => (
+              <li
+                key={item.id}
+                aria-current={item.id === workspace?.id ? "true" : undefined}
+                className="flex items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] px-3 py-2 text-[13px] leading-[20px] aria-[current=true]:border-[var(--accent)]"
+              >
+                <span className="truncate font-medium">{item.name}</span>
+                <span className="shrink-0 text-[var(--text-secondary)]">{formatRole(item.role)}</span>
+              </li>
+            ))}
+          </ul>
           <DialogFooter>
             <Button variant="secondary" onClick={() => setWorkspaceDialogOpen(false)}>
               Close
@@ -323,13 +359,20 @@ export function Sidebar({
           <DialogHeader>
             <DialogTitle>Account</DialogTitle>
             <DialogDescription>
-              Authentication is not connected in the Phase 12 frontend foundation. No user profile
-              data is loaded.
+              Signed in as {accountName} ({user?.email}).
             </DialogDescription>
           </DialogHeader>
+          {signOutError ? (
+            <p role="alert" className="text-[13px] leading-[20px] text-[var(--error)]">
+              {signOutError}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button variant="secondary" onClick={() => setProfileDialogOpen(false)}>
               Close
+            </Button>
+            <Button variant="primary" onClick={handleSignOut} disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
             </Button>
           </DialogFooter>
         </DialogContent>
