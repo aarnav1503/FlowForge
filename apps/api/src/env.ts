@@ -29,6 +29,19 @@ export const apiEnvSchema = baseNodeEnvSchema
       .enum(["true", "false"])
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
+    // Authentication rate limits (attempts per window).
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    AUTH_RATE_LIMIT_LOGIN_MAX: z.coerce.number().int().min(1).max(100_000).default(10),
+    AUTH_RATE_LIMIT_LOGIN_IP_MAX: z.coerce.number().int().min(1).max(100_000).default(50),
+    AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: z.coerce.number().int().min(1).max(100_000).default(100),
+    AUTH_RATE_LIMIT_REGISTER_MAX: z.coerce.number().int().min(1).max(100_000).default(10),
+    AUTH_RATE_LIMIT_REGISTER_IP_MAX: z.coerce.number().int().min(1).max(100_000).default(20),
+    AUTH_RATE_LIMIT_REFRESH_IP_MAX: z.coerce.number().int().min(1).max(100_000).default(30),
+    // Unset: trusted only when running on Railway, whose edge sets X-Real-IP.
+    AUTH_TRUST_X_REAL_IP: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === "true")),
     CREDENTIAL_ENCRYPTION_KEY: z.string().min(32).optional(),
     CREDENTIAL_ENCRYPTION_KEY_PREVIOUS: z.string().optional(),
     WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
@@ -127,8 +140,9 @@ export const apiEnvSchema = baseNodeEnvSchema
 
 export type ApiEnv = Omit<
   z.infer<typeof apiEnvSchema>,
-  "JWT_ACCESS_SECRET" | "AUTH_COOKIE_SECURE" | "CREDENTIAL_ENCRYPTION_KEY"
+  "JWT_ACCESS_SECRET" | "AUTH_COOKIE_SECURE" | "AUTH_TRUST_X_REAL_IP" | "CREDENTIAL_ENCRYPTION_KEY"
 > & {
+  AUTH_TRUST_X_REAL_IP: boolean;
   JWT_ACCESS_SECRET: string;
   AUTH_COOKIE_SECURE: boolean;
   JWT_SECRET_IS_EPHEMERAL: boolean;
@@ -156,6 +170,7 @@ export function getApiEnv(source: Record<string, string | undefined> = process.e
         .map((k) => k.trim())
         .filter((k) => k.length >= 32),
       ENCRYPTION_KEY_IS_EPHEMERAL: isEncEphemeral,
+      AUTH_TRUST_X_REAL_IP: parsed.AUTH_TRUST_X_REAL_IP ?? Boolean(raw.RAILWAY_ENVIRONMENT_ID),
       AUTH_COOKIE_SECURE: parsed.AUTH_COOKIE_SECURE ?? parsed.NODE_ENV === "production",
     };
   };

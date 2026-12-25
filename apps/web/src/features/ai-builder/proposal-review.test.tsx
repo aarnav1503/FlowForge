@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail } from "@/features/workflows/types";
 import type { AiWorkflowProposalDto } from "./types";
@@ -146,11 +146,11 @@ describe("Phase 20 — Visual Change Review, Approval & Optimistic Concurrency",
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/ai-builder?compareWorkflowId=${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText(/Backend capability note/i)).toBeInTheDocument();
@@ -227,11 +227,11 @@ describe("Phase 20 — Visual Change Review, Approval & Optimistic Concurrency",
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/ai-builder?compareWorkflowId=${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const input = await screen.findByLabelText("Describe your automation");
@@ -272,11 +272,11 @@ describe("Phase 20 — Visual Change Review, Approval & Optimistic Concurrency",
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/ai-builder?compareWorkflowId=${WF_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const input = await screen.findByLabelText("Describe your automation");

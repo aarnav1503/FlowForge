@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail, WorkflowListResponse, WorkflowSummary } from "./types";
 
@@ -60,11 +60,11 @@ function errorResponse(code: string, message: string, status: number) {
 
 function renderWorkflows() {
   return render(
-    <AppProviders>
+    <SignedInProviders>
       <MemoryRouter initialEntries={["/workflows"]}>
         <AppRoutes />
       </MemoryRouter>
-    </AppProviders>,
+    </SignedInProviders>,
   );
 }
 

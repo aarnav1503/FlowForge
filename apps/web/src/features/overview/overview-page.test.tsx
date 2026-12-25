@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import { clearOverviewCache } from "./use-overview-data";
 import type { ExecutionListResponse, WorkflowListResponse } from "./types";
@@ -85,11 +85,11 @@ function jsonResponse(body: unknown, status = 200) {
 
 function renderOverview() {
   return render(
-    <AppProviders>
+    <SignedInProviders>
       <MemoryRouter initialEntries={["/"]}>
         <AppRoutes />
       </MemoryRouter>
-    </AppProviders>,
+    </SignedInProviders>,
   );
 }
 

@@ -59,7 +59,107 @@ function buildUrl(path: string, query?: Record<string, string | number | undefin
   return url.toString();
 }
 
+// ---------------------------------------------------------------------------
+// Session refresh. Tokens stay in HttpOnly cookies and are never read here.
+// Refresh tokens are single-use: presenting one twice revokes the whole session,
+// so refreshes are single-flight in this tab and serialized across tabs.
+// ---------------------------------------------------------------------------
+
+const AUTH_LOCK = "flowforge-auth";
+/** Holds a random marker (not a token) that changes whenever any tab renews the session. */
+const SESSION_MARKER_KEY = "flowforge:auth:marker";
+const NO_REFRESH_PATHS = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
+const REFRESHABLE_CODES = new Set(["UNAUTHENTICATED", "TOKEN_EXPIRED"]);
+
+let memoryMarker = "";
+let refreshInFlight: Promise<boolean> | null = null;
+let localLockQueue: Promise<unknown> = Promise.resolve();
+const expiredListeners = new Set<() => void>();
+
+export function getSessionMarker(): string {
+  try {
+    return window.localStorage.getItem(SESSION_MARKER_KEY) ?? memoryMarker;
+  } catch {
+    return memoryMarker;
+  }
+}
+
+export function markSessionChanged(): void {
+  memoryMarker = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    window.localStorage.setItem(SESSION_MARKER_KEY, memoryMarker);
+  } catch {
+    // Storage can be unavailable; the cross-tab lock still serializes refreshes.
+  }
+}
+
+export function onSessionExpired(listener: () => void): () => void {
+  expiredListeners.add(listener);
+  return () => {
+    expiredListeners.delete(listener);
+  };
+}
+
+function notifySessionExpired(): void {
+  for (const listener of expiredListeners) listener();
+}
+
+/** Runs one cookie-changing auth operation at a time, across tabs where supported. */
+export async function withAuthLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return (await navigator.locks.request(AUTH_LOCK, task)) as T;
+  }
+  const run = localLockQueue.then(task, task);
+  localLockQueue = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Resolves true when the cookies hold a renewed session and false when the user has
+ * to sign in again. Network, rate-limit and server failures reject: they say nothing
+ * about whether the session is still valid.
+ */
+export function refreshSession(markerBeforeFailure = getSessionMarker()): Promise<boolean> {
+  refreshInFlight ??= withAuthLock(async () => {
+    // Another tab (or an earlier request) renewed the session since we failed.
+    if (getSessionMarker() !== markerBeforeFailure) return true;
+    try {
+      await sendRequest<unknown>("/auth/refresh", { method: "POST" });
+    } catch (error) {
+      if (!isUnauthenticatedError(error)) throw error;
+      notifySessionExpired();
+      return false;
+    }
+    markSessionChanged();
+    return true;
+  }).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+function isRefreshable(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && REFRESHABLE_CODES.has(error.code);
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const marker = getSessionMarker();
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    if (NO_REFRESH_PATHS.has(path) || !isRefreshable(error)) throw error;
+    if (!(await refreshSession(marker))) throw error;
+  }
+
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    if (isRefreshable(error)) notifySessionExpired();
+    throw error;
+  }
+}
+
+async function sendRequest<T>(path: string, options: ApiRequestOptions): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = {
     Accept: "application/json",

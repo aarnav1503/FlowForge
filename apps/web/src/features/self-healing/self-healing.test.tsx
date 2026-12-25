@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { ExecutionDetailDto } from "@/features/executions/types";
 import type { SelfHealingResponseDto, WorkflowVersionDetailDto } from "./types";
@@ -195,11 +195,11 @@ describe("Phase 21 — Self-Healing Repair UI", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/executions/${EXEC_ID}/diagnose?focusNodeId=http_request_1`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const btn = await screen.findByRole("button", { name: "Diagnose failure" });
@@ -262,11 +262,11 @@ describe("Phase 21 — Self-Healing Repair UI", () => {
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/executions/${EXEC_ID}/diagnose`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Diagnose failure" }));
@@ -297,11 +297,11 @@ describe("Phase 21 — Self-Healing Repair UI", () => {
     );
 
     const { unmount } = render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/executions/${EXEC_ID}/diagnose`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Diagnose failure" }));
@@ -320,11 +320,11 @@ describe("Phase 21 — Self-Healing Repair UI", () => {
       vi.fn(() => Promise.resolve(jsonResponse({ ...FAILED_EXEC, status: "COMPLETED" }))),
     );
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/executions/${EXEC_ID}/diagnose`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
     expect(await screen.findByText(/only available for terminal/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Diagnose failure" })).not.toBeInTheDocument();

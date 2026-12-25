@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Response } from "express";
 import { parseWithZod } from "../common/zod-validation.pipe";
 import { API_ENV_TOKEN, ApiEnv } from "../env";
+import { AuthRateLimitService } from "./auth-rate-limit.service";
 import { loginSchema, refreshSchema, registerSchema } from "./auth.dto";
 import { AuthGuard } from "./auth.guard";
 import { AuthService, AuthSessionResult } from "./auth.service";
@@ -31,6 +32,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(API_ENV_TOKEN) private readonly env: ApiEnv,
+    @Inject(AuthRateLimitService) private readonly rateLimit: AuthRateLimitService,
   ) {}
 
   @Post("register")
@@ -41,6 +43,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const dto = parseWithZod(registerSchema, body);
+    await this.rateLimit.checkRegister(req, res, dto.email);
     const session = await this.authService.register(dto, this.extractMeta(req));
     this.setAuthCookies(res, session);
     return this.toPublicSessionResponse(session);
@@ -55,6 +58,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const dto = parseWithZod(loginSchema, body);
+    await this.rateLimit.checkLogin(req, res, dto.email);
     const session = await this.authService.login(dto, this.extractMeta(req));
     this.setAuthCookies(res, session);
     return this.toPublicSessionResponse(session);
@@ -74,6 +78,9 @@ export class AuthController {
       (typeof req.cookies?.[REFRESH_TOKEN_COOKIE] === "string"
         ? (req.cookies[REFRESH_TOKEN_COOKIE] as string)
         : undefined);
+    // Requests without a token cannot guess anything; counting them would only let
+    // signed-out visitors use up the allowance of others behind the same address.
+    if (rawRefresh) await this.rateLimit.checkRefresh(req, res);
     const session = await this.authService.refresh(rawRefresh, this.extractMeta(req));
     this.setAuthCookies(res, session);
     return this.toPublicSessionResponse(session);

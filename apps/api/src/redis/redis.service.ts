@@ -52,11 +52,17 @@ export class RedisService implements OnModuleDestroy {
     if (this.client.status === "wait") {
       await this.client.connect();
     }
-    const count = await this.client.incr(key);
-    if (count === 1) {
-      await this.client.expire(key, windowSeconds);
-    }
-    const ttl = await this.client.ttl(key);
+    // One transaction, so a counter can never be left behind without an expiry.
+    const replies = await this.client
+      .multi()
+      .set(key, 0, "EX", windowSeconds, "NX")
+      .incr(key)
+      .ttl(key)
+      .exec();
+    const failed = !replies || replies.some(([error]) => error);
+    if (failed) throw new Error("Rate limit transaction failed.");
+    const count = Number(replies[1]![1]);
+    const ttl = Number(replies[2]![1]);
     return {
       allowed: count <= limit,
       count,

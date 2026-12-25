@@ -2,7 +2,7 @@ import type { WorkflowDiffResponseDto } from "@flowforge/shared";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AppProviders } from "@/app/providers/app-providers";
+import { SignedInProviders } from "@/test/signed-in-providers";
 import { AppRoutes } from "@/app/router";
 import type { WorkflowDetail } from "@/features/workflows/types";
 import type { WorkflowVersionDetailDto, WorkflowVersionSummaryDto } from "./types";
@@ -343,11 +343,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Invoice Pipeline — Version History")).toBeInTheDocument();
@@ -434,11 +434,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions?compareFrom=${V2_ID}&compareTo=${V3_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("+1 added nodes")).toBeInTheDocument();
@@ -474,11 +474,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions?compareFrom=${V2_ID}&compareTo=${V3_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(
@@ -509,11 +509,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions?compareFrom=${V2_ID}&compareTo=${V3_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("+1 added nodes")).toBeInTheDocument();
@@ -544,11 +544,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions?compareFrom=${V2_ID}&compareTo=${V3_ID}`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     const swapButton = await screen.findByRole("button", {
@@ -631,11 +631,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     vi.stubGlobal("fetch", fetchMock);
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByRole("button", { name: "Load more versions" })).toBeInTheDocument();
@@ -657,11 +657,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={[`/workflows/${WF_ID}/versions`]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("No saved versions yet")).toBeInTheDocument();
@@ -678,11 +678,11 @@ describe("Phase 22 — Version History & Backend Compare Contract Alignment", ()
     );
 
     render(
-      <AppProviders>
+      <SignedInProviders>
         <MemoryRouter initialEntries={["/version-history"]}>
           <AppRoutes />
         </MemoryRouter>
-      </AppProviders>,
+      </SignedInProviders>,
     );
 
     expect(await screen.findByText("Invoice Pipeline")).toBeInTheDocument();
