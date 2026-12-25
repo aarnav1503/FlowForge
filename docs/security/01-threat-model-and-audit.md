@@ -30,7 +30,25 @@
 | SEC-06 | **LOW** | SSRF | Expanded/deprecated IPv4-mapped/compatible IPv6 notations (`0:0:0:0:0:ffff:127.0.0.1`, `::127.0.0.1`) and `x-auth-token`/`private-token` cross-origin stripping could be tightened. | **FIXED** (`ssrf-guard.ts` + tests) |
 | SEC-07 | **HIGH (2 Exceptions)** | Supply Chain | **Remediated 10 of 13 prod advisories** (`@nestjs/swagger` `11.0.0`→`11.4.8`, `bullmq` `5.43.0`→`5.81.6`, plus safe overrides `bullmq>semver: 7.8.6` and `@prisma/config>effect: 3.22.1`). Remaining prod advisories: **3 total (0 critical, 2 high, 1 moderate)** — `zod@3.25.76` (`GHSA-mrhx-c7xc-m3w5`, HIGH, requires major `zod@4.x`), `deepmerge-ts@7.1.5` (`GHSA-ggr8-5vv4-36mx`, HIGH, CLI/config-time only via `@prisma/config@6.19.3`, requires major `deepmerge-ts@8.x`), and `cron-parser@4.9.0` (`GHSA-r9w7-75q6-r884`, MODERATE, via `bullmq@5.81.6`, unreachable because FlowForge uses its own DB-backed scheduler). | **DOCUMENTED** (enforced via `scripts/ci-audit.mjs` in CI — fails on any critical or unlisted high advisory) |
 
-## 4. Verified Existing Controls (Reused)
+## 4. Production vs. Development-Only Dependency Advisory Disclosure (v1.0.0)
+
+### Production Dependencies (`corepack pnpm audit --prod`, enforced by `scripts/ci-audit.mjs`)
+Totals: **3 total — 0 critical, 2 high (documented exceptions), 1 moderate, 0 low**.
+
+| Advisory ID | Severity | Package | Installed | Patched | Exposure / Mitigation | Target |
+|---|---|---|---|---|---|---|
+| `GHSA-mrhx-c7xc-m3w5` | **HIGH** | `zod` | `3.25.76` | `>=4.6.6` | Direct dep across all 6 workspaces; Zod 4 breaks `_def` introspection in `packages/node-sdk/src/manifest.ts` and 26 files. Mitigated by `2 MB` JSON / `1 MB` webhook caps and workflow graph limits. | `v1.1.0` |
+| `GHSA-ggr8-5vv4-36mx` | **HIGH** | `deepmerge-ts` | `7.1.5` | `>=8.0.0` | Transitive CLI/config-time dep via `@prisma/config@6.19.3`; not imported by `@prisma/client` runtime queries. | `v1.1.0` |
+| `GHSA-r9w7-75q6-r884` | **MODERATE** | `cron-parser` | `4.9.0` | `>=5.10.1` | Transitive via `bullmq@5.81.6`; unreachable because FlowForge uses its own DB-backed `ScheduledTriggerDispatcher`. | `v1.1.0` |
+
+### Development-Only Dependencies (`corepack pnpm audit`, excluded from runtime images)
+Totals: **11 dev-only — 2 critical, 1 high, 7 moderate, 1 low** (left untouched to avoid unrequested major dev-tool upgrades during v1.0.0 finalization):
+- **Critical (2):** `tinypool@1.1.1` (`GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`) via `vitest@3.2.7`.
+- **High (1):** `parse5@7.3.0` (`GHSA-wp8c-jm64-5g84`) via `vitest@3.2.7 > jsdom@26.1.0`.
+- **Moderate (7):** `vitest@3.2.7` (`GHSA-82fw-gwwq-j7x9`), `@vitest/mocker@3.2.7` (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`), `glob@13.0.6` (`GHSA-3g3m-2fjr-6pw4`, `GHSA-qxr8-q827-836c`) & `minimatch@10.2.6` (`GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`) via `@nestjs/cli@11.0.24`.
+- **Low (1):** `esbuild@0.27.7` (`GHSA-g7r4-m6w7-qqqr`) via `tsup@8.5.1`.
+
+## 5. Verified Existing Controls (Reused)
 - **Passwords:** `Argon2id` hashing; zero password hashes in responses/logs.
 - **Sessions:** Opaque 32-byte CSPRNG refresh tokens stored SHA-256 hashed; token-family reuse detection revokes entire family.
 - **CSRF & Cookies:** `HttpOnly`, `SameSite=Lax`, `Secure` (enforced true in prod), scoped refresh path `/api/v1/auth`, `CsrfOriginMiddleware`.

@@ -1,7 +1,17 @@
 {
   "name": "flowforge-monorepo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "description": "Visual workflow automation platform with deterministic DAG execution, isolated simulation, real-time monitoring, immutable version control, triggers, and human-reviewed AI assistance.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aarnav1503/FlowForge.git"
+  },
+  "homepage": "https://github.com/aarnav1503/FlowForge#readme",
+  "bugs": {
+    "url": "https://github.com/aarnav1503/FlowForge/issues"
+  },
   "packageManager": "pnpm@10.6.1",
   "engines": {
     "node": ">=22.0.0",

@@ -33,7 +33,7 @@ async function bootstrap(): Promise<void> {
       .setDescription(
         "FlowForge REST API — Auth, Workspaces, Workflows, Node Registry, Executions, Triggers, Simulations, AI Generation, Self-Healing & Version Control",
       )
-      .setVersion("0.1.0")
+      .setVersion("1.0.0")
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);
