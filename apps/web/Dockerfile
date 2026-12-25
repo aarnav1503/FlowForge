@@ -14,7 +14,9 @@ RUN pnpm install --frozen-lockfile --filter @flowforge/web...
 RUN pnpm --filter "./packages/*" build && pnpm --filter @flowforge/web build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# Rendered to conf.d/default.conf at startup. API_UPSTREAM is the API's internal address.
+ENV API_UPSTREAM=http://127.0.0.1:3001 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build --chown=nginx:nginx /app/apps/web/dist /usr/share/nginx/html
 USER 101
 EXPOSE 8080

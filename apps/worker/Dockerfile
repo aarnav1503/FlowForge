@@ -7,10 +7,12 @@ WORKDIR /app
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages
+COPY apps/api/package.json ./apps/api/
 COPY apps/api/prisma ./apps/api/prisma
 COPY apps/worker ./apps/worker
-RUN pnpm install --frozen-lockfile --filter @flowforge/worker...
-RUN pnpm --filter @flowforge/worker exec prisma generate --schema=../api/prisma/schema.prisma
+# The Prisma CLI is a dependency of the API package; both packages share one generated client.
+RUN pnpm install --frozen-lockfile --filter @flowforge/worker... --filter @flowforge/api
+RUN pnpm --filter @flowforge/api exec prisma generate
 RUN pnpm --filter "./packages/*" build && pnpm --filter @flowforge/worker build
 
 FROM node:22-alpine AS runtime
