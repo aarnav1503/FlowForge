@@ -9,6 +9,7 @@ export default defineConfig({
     env: {
       AUTH_RATE_LIMIT_LOGIN_IP_MAX: "100000",
       AUTH_RATE_LIMIT_REGISTER_IP_MAX: "100000",
+      AUTH_RATE_LIMIT_REFRESH_IP_MAX: "100000",
     },
   },
 });

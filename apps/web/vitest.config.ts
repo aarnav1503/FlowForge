@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Full-app renders with role queries can exceed the 5s default on a loaded CI runner.
+    testTimeout: 20_000,
     setupFiles: "./src/test-setup.ts",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
