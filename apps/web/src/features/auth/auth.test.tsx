@@ -321,7 +321,9 @@ describe("logout", () => {
 
     await signOut();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("you are still signed in");
+    // Scoped to the dialog: the page behind it can show alerts of its own.
+    const dialog = screen.getByRole("dialog", { name: "Account" });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("you are still signed in");
   });
 
   it("signs out when another tab signs out", async () => {
